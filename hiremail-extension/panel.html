@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HireMail</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body class="panel">
+    <header class="panel-top">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="" width="22" height="22" />
+        <h1>HireMail</h1>
+      </div>
+      <button type="button" class="btn-link" id="openSettings">Settings</button>
+    </header>
+
+    <section class="notice" id="setup" hidden>
+      <strong>Finish setting up before you send</strong>
+      <ul id="setupList"></ul>
+      <button type="button" class="btn btn-secondary" id="setupButton">Open settings</button>
+    </section>
+
+    <section class="post" aria-label="Hiring post">
+      <p class="post-empty" id="postEmpty">Looking for the post on screen…</p>
+
+      <div id="postFound" hidden>
+        <p class="post-by" id="posterName"></p>
+        <p class="post-headline" id="posterHeadline"></p>
+
+        <div class="chips" id="roleChips" hidden></div>
+
+        <div class="pair">
+          <label>
+            Role
+            <input class="input" id="role" type="text" autocomplete="off" placeholder="Role you are applying for" />
+          </label>
+          <label>
+            Company
+            <input class="input" id="company" type="text" autocomplete="off" placeholder="Not named in the post" />
+          </label>
+        </div>
+      </div>
+
+      <div class="post-actions">
+        <button type="button" class="btn btn-secondary" id="rescan">Read the post on screen</button>
+        <button type="button" class="btn-link" id="rebuild" hidden>Rebuild draft</button>
+        <button type="button" class="btn-link" id="togglePaste">Paste post text instead</button>
+      </div>
+
+      <div class="paste-box" id="pasteBox" hidden>
+        <textarea class="textarea" id="pasteText" rows="6" aria-label="Post text" placeholder="Paste the text of the hiring post here"></textarea>
+        <button type="button" class="btn btn-secondary" id="usePaste">Draft from this text</button>
+      </div>
+    </section>
+
+    <form id="composer" hidden novalidate>
+      <div class="letter">
+        <div class="airmail" aria-hidden="true"></div>
+
+        <div class="line">
+          <span class="line-label">From</span>
+          <span class="from-value" id="from"></span>
+          <button type="button" class="btn-link" id="connect" hidden>Connect Gmail</button>
+        </div>
+
+        <div class="line">
+          <label for="to">To</label>
+          <input id="to" type="text" inputmode="email" autocomplete="off" spellcheck="false" placeholder="recruiter@company.com" />
+        </div>
+        <div class="help" id="toHelp" hidden></div>
+
+        <div class="line">
+          <label for="subject">Subject</label>
+          <input id="subject" type="text" autocomplete="off" />
+        </div>
+        <div class="help" id="subjectHelp" hidden></div>
+
+        <textarea class="letter-body" id="body" aria-label="Message" spellcheck="true"></textarea>
+
+        <div class="attach">
+          <label>
+            <input type="checkbox" id="attach" />
+            <span>Attach</span>
+            <span class="file-name" id="fileName">resume</span>
+          </label>
+          <button type="button" class="btn-link" id="pickFile">Choose a file</button>
+          <input type="file" id="fileInput" accept=".pdf,.doc,.docx,.odt,.rtf,.txt" hidden />
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="submit" class="btn btn-primary" id="send">Send email</button>
+        <button type="button" class="btn btn-secondary" id="aiDraft" hidden>Rewrite with AI</button>
+        <button type="button" class="btn-link" id="copy">Copy message</button>
+      </div>
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </form>
+
+    <section class="sent" id="sent" hidden>
+      <h2>Email sent</h2>
+      <p id="sentDetail"></p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="nextPost">Read the next post</button>
+        <a class="btn-link" href="https://mail.google.com/mail/#sent" target="_blank" rel="noopener">Open Sent in Gmail</a>
+      </div>
+    </section>
+
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

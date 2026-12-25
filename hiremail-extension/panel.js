@@ -1,0 +1,442 @@
+// The side panel: reads the post on screen, shows the draft, sends it.
+import { extractPostInPage } from './lib/extract.js';
+import { parsePost } from './lib/parser.js';
+import { buildDraft } from './lib/template.js';
+import { buildMime, isEmail, splitAddresses } from './lib/mime.js';
+import { fileSizeText, fileToAttachment, loadSettings } from './lib/store.js';
+import * as gmail from './lib/gmail.js';
+import { draftWithAi } from './lib/ai.js';
+
+const $ = (id) => document.getElementById(id);
+const show = (el, visible) => {
+  el.hidden = !visible;
+};
+
+const state = {
+  settings: null,
+  post: null,
+  edited: false, // the user has typed in the subject or message
+  oneOffFile: null, // a file chosen for this email only, instead of the saved resume
+  scanCount: 0,
+  busy: false,
+  confirmedNoAttachment: false,
+};
+
+const LINKEDIN = /^https:\/\/www\.linkedin\.com\//;
+
+// ---------- small helpers ----------
+
+function setStatus(text = '', kind = '') {
+  const el = $('status');
+  el.textContent = text;
+  el.className = `status ${kind}`.trim();
+}
+
+function setBusy(busy) {
+  state.busy = busy;
+  $('send').disabled = busy;
+  $('aiDraft').disabled = busy;
+  $('rescan').disabled = busy;
+}
+
+// The message box is as tall as its text, so the whole email can be read without scrolling inside it.
+function fitMessageBox() {
+  const box = $('body');
+  box.style.height = 'auto';
+  box.style.height = `${box.scrollHeight + 2}px`;
+}
+
+function resetSendConfirmation() {
+  state.confirmedNoAttachment = false;
+  $('send').textContent = 'Send email';
+}
+
+const currentFile = () => state.oneOffFile || state.settings.resume;
+
+function chip(label, onClick, pressed) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'chip';
+  button.textContent = label;
+  if (pressed !== undefined) button.setAttribute('aria-pressed', String(pressed));
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+// ---------- settings-dependent parts ----------
+
+function renderSetup() {
+  const { profile, google, resume } = state.settings;
+  const missing = [];
+  if (!profile.name.trim()) missing.push('Add your name and a line about yourself');
+  if (!resume) missing.push('Add your resume');
+  if (!google.email) missing.push('Connect your Gmail account');
+  const list = $('setupList');
+  list.replaceChildren(
+    ...missing.map((text) => {
+      const item = document.createElement('li');
+      item.textContent = text;
+      return item;
+    }),
+  );
+  show($('setup'), missing.length > 0);
+}
+
+function renderFrom() {
+  const { profile, google } = state.settings;
+  const connected = Boolean(google.email);
+  $('from').textContent = connected ? (profile.name.trim() ? `${profile.name.trim()} <${google.email}>` : google.email) : '';
+  show($('from'), connected);
+  show($('connect'), !connected);
+}
+
+function renderAttachment({ resetTick = false } = {}) {
+  const file = currentFile();
+  $('fileName').textContent = file ? `${file.name} (${fileSizeText(file.size)})` : 'resume (none chosen yet)';
+  $('attach').disabled = !file;
+  if (!file) $('attach').checked = false;
+  else if (resetTick) $('attach').checked = true;
+  $('pickFile').textContent = file ? 'Use another file' : 'Choose a file';
+}
+
+async function refreshSettings({ resetTick = false } = {}) {
+  state.settings = await loadSettings();
+  renderSetup();
+  renderFrom();
+  renderAttachment({ resetTick });
+  show($('aiDraft'), Boolean(state.settings.ai.apiKey.trim()));
+}
+
+// ---------- the draft ----------
+
+function rebuildDraft() {
+  if (!state.post) return;
+  const draft = buildDraft({
+    profile: state.settings.profile,
+    templates: state.settings.templates,
+    post: state.post,
+    role: $('role').value.trim(),
+    company: $('company').value.trim(),
+    attachResume: $('attach').checked && Boolean(currentFile()),
+  });
+  $('subject').value = draft.subject;
+  $('body').value = draft.body;
+  fitMessageBox();
+  state.edited = false;
+  show($('rebuild'), false);
+  resetSendConfirmation();
+
+  const help = $('subjectHelp');
+  if (draft.subjectFollowsPost) {
+    help.textContent = `The post asks for this subject format: "${state.post.subjectHint}". Check it before sending.`;
+  }
+  show(help, draft.subjectFollowsPost);
+}
+
+function renderRoleChips() {
+  const { roles } = state.post;
+  const box = $('roleChips');
+  box.replaceChildren();
+  if (roles.length > 1) {
+    const label = document.createElement('span');
+    label.className = 'chips-label';
+    label.textContent = `This post lists ${roles.length} roles. Pick the one you want:`;
+    box.append(label);
+    const current = $('role').value.trim();
+    for (const role of roles) {
+      const text = role.experience ? `${role.title} (${role.experience})` : role.title;
+      box.append(
+        chip(
+          text,
+          () => {
+            $('role').value = role.title;
+            renderRoleChips();
+            rebuildDraft();
+          },
+          role.title === current,
+        ),
+      );
+    }
+  }
+  show(box, roles.length > 1);
+}
+
+function renderRecipientHelp() {
+  const { emails, applyVia } = state.post;
+  const help = $('toHelp');
+  help.replaceChildren();
+  help.className = 'help';
+  if (emails.length > 1) {
+    help.append('The post gives more than one address: ');
+    for (const email of emails) help.append(chip(email, () => ($('to').value = email)));
+  } else if (emails.length === 0) {
+    help.classList.add('warn');
+    const asks = applyVia === 'dm' ? 'It asks for a direct message. ' : applyVia === 'comment' ? 'It asks people to comment. ' : '';
+    help.textContent = `There is no email address in this post. ${asks}Type the address if you know it, or use "Copy message" and send it on LinkedIn.`;
+  }
+  show(help, emails.length !== 1);
+}
+
+function usePost(post) {
+  state.post = post;
+  state.oneOffFile = null;
+
+  $('posterName').textContent = post.poster.name ? `Post by ${post.poster.name}` : 'Hiring post';
+  $('posterHeadline').textContent = post.poster.headline;
+  show($('posterHeadline'), Boolean(post.poster.headline));
+  $('role').value = post.roles[0]?.title || '';
+  $('company').value = post.company;
+  $('to').value = post.emails[0] || '';
+
+  const empty = $('postEmpty');
+  empty.textContent = post.looksLikeHiring
+    ? ''
+    : 'This does not read like a hiring post. If it is the wrong one, scroll the right post to the middle of the screen and read again.';
+  show(empty, !post.looksLikeHiring);
+
+  show($('postFound'), true);
+  show($('composer'), true);
+  show($('sent'), false);
+  show($('pasteBox'), false);
+
+  renderAttachment({ resetTick: true });
+  renderRoleChips();
+  renderRecipientHelp();
+  rebuildDraft();
+  setStatus('');
+
+  if (state.settings.ai.auto && state.settings.ai.apiKey.trim()) rewriteWithAi();
+}
+
+function showNoPost(message, { offerPaste = false } = {}) {
+  state.post = null;
+  $('postEmpty').textContent = message;
+  show($('postEmpty'), true);
+  show($('postFound'), false);
+  show($('composer'), false);
+  show($('sent'), false);
+  if (offerPaste) show($('pasteBox'), true);
+}
+
+// ---------- reading the page ----------
+
+async function findTab(tabId) {
+  if (tabId) return chrome.tabs.get(Number(tabId)).catch(() => null);
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  return tab || null;
+}
+
+async function scan(tabId) {
+  const turn = ++state.scanCount;
+  const tab = await findTab(tabId || new URLSearchParams(location.search).get('tabId'));
+  if (turn !== state.scanCount) return;
+
+  if (!tab || !LINKEDIN.test(tab.url || '')) {
+    showNoPost('Open LinkedIn, scroll until the hiring post is in the middle of the screen, then click the HireMail icon again.');
+    return;
+  }
+
+  let found;
+  try {
+    const [injection] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: extractPostInPage });
+    found = injection?.result;
+  } catch (error) {
+    if (turn !== state.scanCount) return;
+    showNoPost('This LinkedIn page could not be read. Reload the page and try again, or paste the post text below.', { offerPaste: true });
+    return;
+  }
+  if (turn !== state.scanCount) return;
+
+  if (!found?.ok) {
+    showNoPost(
+      'No post found on screen. Scroll until the hiring post is in the middle of the screen and read again. You can also select the post text with your mouse first, or paste it below.',
+      { offerPaste: true },
+    );
+    return;
+  }
+  usePost(parsePost(found));
+}
+
+// ---------- actions ----------
+
+async function connectGmail() {
+  if (!gmail.clientIdFor(state.settings.google)) {
+    setStatus('Gmail needs a one-time setup. Settings has the steps.', 'error');
+    chrome.runtime.openOptionsPage();
+    return false;
+  }
+  try {
+    setStatus('Waiting for Google sign-in…');
+    await gmail.connect();
+    await refreshSettings();
+    setStatus('Gmail connected.', 'ok');
+    return true;
+  } catch (error) {
+    setStatus(error.message, 'error');
+    return false;
+  }
+}
+
+async function rewriteWithAi() {
+  if (state.busy || !state.post) return;
+  const { ai, profile } = state.settings;
+  setBusy(true);
+  setStatus('Asking the AI for a draft…');
+  try {
+    const draft = await draftWithAi({
+      apiKey: ai.apiKey,
+      model: ai.model,
+      post: state.post,
+      profile,
+      role: $('role').value.trim(),
+      company: $('company').value.trim(),
+      attachResume: $('attach').checked && Boolean(currentFile()),
+      currentDraft: { subject: $('subject').value, body: $('body').value },
+    });
+    $('subject').value = draft.subject;
+    $('body').value = draft.body;
+    fitMessageBox();
+    state.edited = true;
+    show($('rebuild'), true);
+    setStatus('AI draft ready. Read it through before sending.', 'ok');
+  } catch (error) {
+    setStatus(error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function send(event) {
+  event.preventDefault();
+  if (state.busy) return;
+
+  const to = $('to').value.trim();
+  const subject = $('subject').value.trim();
+  const body = $('body').value.trim();
+  const recipients = splitAddresses(to);
+
+  const stop = (message, field) => {
+    setStatus(message, 'error');
+    field?.focus();
+  };
+  if (!recipients.length) return stop('Add the email address to send to.', $('to'));
+  if (!recipients.every(isEmail)) return stop('The "To" address does not look like an email address.', $('to'));
+  if (!subject) return stop('Add a subject.', $('subject'));
+  if (!body) return stop('The message is empty.', $('body'));
+
+  const attachment = $('attach').checked ? currentFile() : null;
+  if (!attachment && /\battach(?:ed|ing|ment)?\b/i.test(body) && !state.confirmedNoAttachment) {
+    state.confirmedNoAttachment = true;
+    $('send').textContent = 'Send without attachment';
+    return stop('Your message mentions an attachment, but no file is attached. Tick "Attach", or press the button again to send as it is.');
+  }
+
+  if (!state.settings.google.email && !(await connectGmail())) return;
+
+  setBusy(true);
+  setStatus('Sending…');
+  try {
+    const { profile, google } = state.settings;
+    const mime = buildMime({ fromEmail: google.email, fromName: profile.name, to, subject, body, attachment });
+    await gmail.sendMime(mime);
+    const role = $('role').value.trim();
+    $('sentDetail').textContent =
+      `To ${recipients.join(', ')}${role ? ` for ${role}` : ''}` + (attachment ? `, with ${attachment.name} attached.` : ', without an attachment.');
+    show($('composer'), false);
+    show($('sent'), true);
+    resetSendConfirmation();
+    setStatus('');
+  } catch (error) {
+    setStatus(error.message || 'The email could not be sent.', 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+// ---------- wiring ----------
+
+function markEdited() {
+  state.edited = true;
+  show($('rebuild'), true);
+  resetSendConfirmation();
+}
+
+$('openSettings').addEventListener('click', () => chrome.runtime.openOptionsPage());
+$('setupButton').addEventListener('click', () => chrome.runtime.openOptionsPage());
+$('rescan').addEventListener('click', () => scan());
+$('nextPost').addEventListener('click', () => scan());
+$('rebuild').addEventListener('click', rebuildDraft);
+$('connect').addEventListener('click', connectGmail);
+$('aiDraft').addEventListener('click', rewriteWithAi);
+$('composer').addEventListener('submit', send);
+
+$('subject').addEventListener('input', markEdited);
+$('body').addEventListener('input', () => {
+  markEdited();
+  fitMessageBox();
+});
+new ResizeObserver(fitMessageBox).observe(document.body);
+$('to').addEventListener('input', resetSendConfirmation);
+
+for (const id of ['role', 'company']) {
+  $(id).addEventListener('change', () => {
+    if (id === 'role') renderRoleChips();
+    // Keep what the user typed; "Rebuild draft" is there if they want the new details in.
+    if (!state.edited) rebuildDraft();
+  });
+}
+
+$('attach').addEventListener('change', () => {
+  resetSendConfirmation();
+  if (!state.edited) rebuildDraft();
+});
+
+$('pickFile').addEventListener('click', () => $('fileInput').click());
+$('fileInput').addEventListener('change', async (event) => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  if (!file) return;
+  try {
+    state.oneOffFile = await fileToAttachment(file);
+    renderAttachment({ resetTick: true });
+    if (!state.edited) rebuildDraft();
+    setStatus(`${file.name} will be attached to this email only. Your saved resume is unchanged.`);
+  } catch (error) {
+    setStatus(error.message, 'error');
+  }
+});
+
+$('togglePaste').addEventListener('click', () => {
+  show($('pasteBox'), $('pasteBox').hidden);
+  if (!$('pasteBox').hidden) $('pasteText').focus();
+});
+$('usePaste').addEventListener('click', () => {
+  const text = $('pasteText').value.trim();
+  if (text.length < 20) return $('pasteText').focus();
+  state.scanCount++; // a scan still in flight must not overwrite this
+  usePost(parsePost({ bodyText: text }));
+});
+
+$('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText($('body').value);
+    setStatus('Message copied. Paste it into a LinkedIn message.', 'ok');
+  } catch {
+    setStatus('Could not copy. Select the message and copy it yourself.', 'error');
+  }
+});
+
+// The toolbar icon was clicked while the panel was already open.
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type === 'hiremail:scan') scan(message.tabId);
+});
+
+// Settings changed in the settings tab: pick them up without losing typed edits.
+chrome.storage.onChanged.addListener(async (changes, area) => {
+  if (area !== 'local') return;
+  await refreshSettings();
+  if (state.post && !state.edited && !$('composer').hidden) rebuildDraft();
+});
+
+await refreshSettings({ resetTick: true });
+scan();

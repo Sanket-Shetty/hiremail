@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HireMail settings</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body>
+    <main class="settings">
+      <header class="settings-top">
+        <h1>HireMail settings</h1>
+        <p>Fill this in once. Everything here stays in Chrome on this computer and is used to write and send your application emails.</p>
+      </header>
+
+      <section class="sheet" id="details">
+        <h2>Your details</h2>
+        <p>These fill the email. Leave a box empty and the sentence that needs it is left out.</p>
+        <div class="stack two">
+          <label>
+            Full name
+            <input class="input" data-profile="name" type="text" autocomplete="name" />
+          </label>
+          <label>
+            Current job title
+            <input class="input" data-profile="title" type="text" placeholder="Senior Data Analyst" />
+          </label>
+          <label>
+            Years of experience
+            <input class="input" data-profile="years" type="text" inputmode="decimal" placeholder="4" />
+          </label>
+          <label>
+            Notice period
+            <input class="input" data-profile="notice" type="text" placeholder="30 days" />
+          </label>
+          <label class="wide">
+            Skills, separated by commas
+            <input class="input" data-profile="skills" type="text" placeholder="SQL, Python, Tableau, Databricks" />
+            <span class="hint">When a post mentions one of these, the email points it out. Only skills you list here are ever mentioned.</span>
+          </label>
+          <label class="wide">
+            About you, in two or three sentences
+            <textarea class="textarea" data-profile="pitch" rows="3" placeholder="I am a Senior Data Analyst with 4 years of experience building dashboards and reporting for healthcare clients."></textarea>
+            <span class="hint">Optional. Left empty, a sentence is built from your title, years and skills.</span>
+          </label>
+          <label>
+            Phone
+            <input class="input" data-profile="phone" type="tel" autocomplete="tel" />
+          </label>
+          <label>
+            LinkedIn profile link
+            <input class="input" data-profile="linkedin" type="url" placeholder="https://www.linkedin.com/in/you" />
+          </label>
+        </div>
+      </section>
+
+      <section class="sheet" id="resume">
+        <h2>Resume</h2>
+        <p>Saved here and attached to each email unless you untick it. PDF or Word, up to 5 MB.</p>
+        <div class="row">
+          <span class="pill" id="resumeStatus">No resume saved</span>
+          <button type="button" class="btn btn-secondary" id="resumePick">Choose file</button>
+          <button type="button" class="btn-link" id="resumeRemove" hidden>Remove</button>
+          <input type="file" id="resumeFile" accept=".pdf,.doc,.docx,.odt,.rtf,.txt" hidden />
+        </div>
+        <p class="hint" id="resumeError" role="alert"></p>
+      </section>
+
+      <section class="sheet" id="gmail">
+        <h2>Gmail</h2>
+        <p id="gmailIntroShared" hidden>
+          Press Connect Gmail, choose the account to send from, and allow it on Google's screen. HireMail asks for permission to send email only; it cannot read your inbox.
+        </p>
+        <p id="gmailIntroOwn">
+          Google only lets an extension send mail through a Google Cloud "client" that you own. Creating one is free and takes about five minutes, once. HireMail asks for
+          permission to send email only; it cannot read your inbox.
+        </p>
+        <details class="own-client" id="ownClient" open>
+        <summary id="ownClientSummary">Steps to create your Google client</summary>
+        <p id="ownClientNote" hidden>
+          Only needed if Google will not let your account connect with the button above. Your own client replaces the built-in one; clear the box to go back.
+        </p>
+        <ol class="steps">
+          <li>
+            Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud Console</a> with the Gmail account you want to send
+            from, and create a project. Any name works.
+          </li>
+          <li>
+            Open the <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API page</a> and press Enable.
+          </li>
+          <li>
+            Open <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> and press Get started. Give the app any name,
+            choose your email, pick External as the audience, and finish.
+          </li>
+          <li>
+            Under <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a>, add your own Gmail address as a test user.
+          </li>
+          <li>
+            Under <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, press Create client, choose Web application, and under
+            Authorized redirect URIs add exactly this address:
+            <div class="copy-row">
+              <code id="redirectUri"></code>
+              <button type="button" class="btn btn-secondary" id="copyRedirect">Copy</button>
+            </div>
+          </li>
+          <li>Press Create, copy the Client ID, paste it below and press Connect Gmail.</li>
+        </ol>
+        <div class="stack">
+          <label>
+            Google client ID
+            <input class="input" id="clientId" type="text" spellcheck="false" autocomplete="off" placeholder="1234567890-abc123.apps.googleusercontent.com" />
+          </label>
+        </div>
+        </details>
+        <div class="row">
+          <span class="pill" id="gmailStatus">Not connected</span>
+          <button type="button" class="btn btn-primary" id="gmailConnect">Connect Gmail</button>
+          <button type="button" class="btn-link" id="gmailDisconnect" hidden>Disconnect</button>
+        </div>
+        <p class="hint" id="gmailMessage" role="status"></p>
+        <p class="hint" id="gmailNoteOwn">
+          Google will say the app is not verified. That is expected for an app you made for yourself: press Continue. On a work or school Google account your administrator
+          may block this; use a personal Gmail in that case.
+        </p>
+        <p class="hint" id="gmailNoteShared" hidden>
+          If Google says the app is not verified, press Advanced, then continue. If it says access is blocked, your Google account has not been added to HireMail's allowed
+          list yet. On a work or school Google account your administrator may block this; use a personal Gmail in that case.
+        </p>
+      </section>
+
+      <section class="sheet" id="template">
+        <h2>Email template</h2>
+        <p>The starting point for every draft. You can still edit each email before sending.</p>
+        <div class="stack">
+          <label>
+            Subject
+            <input class="input" id="templateSubject" type="text" />
+          </label>
+          <label>
+            Message
+            <textarea class="textarea" id="templateBody" rows="17"></textarea>
+          </label>
+        </div>
+        <p class="legend">
+          Words in curly braces are filled in for you: <code>{firstName}</code> <code>{role}</code> <code>{company}</code> <code>{location}</code> <code>{name}</code>
+          <code>{title}</code> <code>{years}</code> <code>{skills}</code> <code>{matchedSkills}</code> <code>{pitch}</code> <code>{notice}</code> <code>{phone}</code>
+          <code>{linkedin}</code> <code>{resumeNote}</code>. Write <code>{firstName|there}</code> to say what to use when the value is unknown. Text in square brackets, like
+          <code>[ at {company}]</code>, is left out whenever the value inside is unknown.
+        </p>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="templateReset">Restore the original template</button>
+        </div>
+      </section>
+
+      <section class="sheet" id="ai">
+        <h2>AI rewriting (optional)</h2>
+        <p>
+          HireMail writes drafts with the template above, which costs nothing. If you want each draft rewritten to fit the post more closely, paste your own Anthropic API key
+          here. Each rewrite is then billed to that key by Anthropic: roughly one to two US cents with the default model, a fraction of a cent with the cheapest one. Leave this empty to
+          keep everything free.
+        </p>
+        <div class="stack">
+          <label>
+            Anthropic API key
+            <input class="input" id="aiKey" type="password" spellcheck="false" autocomplete="off" placeholder="Leave empty to stay free" />
+            <span class="hint">Stored in Chrome on this computer. With a key set, the post text and your details above are sent to Anthropic when you ask for a rewrite.</span>
+          </label>
+          <label>
+            Model
+            <input class="input" id="aiModel" type="text" spellcheck="false" autocomplete="off" />
+            <span class="hint">The default, claude-opus-5-6, gives the best writing. claude-haiku-5-5 is the cheapest.</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="aiAuto" />
+            <span>Rewrite every draft with AI automatically. Otherwise it only runs when you press "Rewrite with AI".</span>
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <div class="saved" id="saved" role="status" aria-live="polite">Saved</div>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>
