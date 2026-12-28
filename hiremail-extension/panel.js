@@ -5,7 +5,10 @@ import { buildDraft } from './lib/template.js';
 import { buildMime, isEmail, splitAddresses } from './lib/mime.js';
 import { fileSizeText, fileToAttachment, loadSettings } from './lib/store.js';
 import * as gmail from './lib/gmail.js';
-import { draftWithAi } from './lib/ai.js';
+import { PROVIDER_LABEL, aiProvider, draftWithAi } from './lib/ai.js';
+import { LINKEDIN, findTab, tabIdFromAddress } from './lib/tab.js';
+import { fitToText, flash, initialsOf, whileReading } from './lib/ui.js';
+import { initMessages, readConversation, showMessages } from './messages.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (el, visible) => {
@@ -18,12 +21,11 @@ const state = {
   edited: false, // the user has typed in the subject or message
   oneOffFile: null, // a file chosen for this email only, instead of the saved resume
   scanCount: 0,
-  reading: 0, // reads of the page in flight
+  view: 'email', // which tab is showing: 'email' or 'messages'
+  provider: null, // the AI that can be used right now, if any
   busy: false,
   confirmedNoAttachment: false,
 };
-
-const LINKEDIN = /^https:\/\/www\.linkedin\.com\//;
 
 // ---------- small helpers ----------
 
@@ -41,37 +43,7 @@ function setBusy(busy) {
   $('refresh').disabled = busy;
 }
 
-// Both "read the post" buttons show that a read is running: the header icon turns, the
-// big button says so. Kept on for a moment so a fast read is still seen to have happened.
-function setReading(on) {
-  state.reading = Math.max(0, state.reading + (on ? 1 : -1));
-  const reading = state.reading > 0;
-  document.body.classList.toggle('is-reading', reading);
-  $('rescanLabel').textContent = reading ? 'Reading the post…' : 'Read the post on screen';
-}
-
-// A short highlight on the post card and the letter, so re-reading visibly did something
-// even when the new draft matches the old one.
-function flash(el) {
-  el.classList.remove('flash');
-  void el.offsetWidth;
-  el.classList.add('flash');
-}
-
-function initialsOf(name) {
-  const words = (name || '').split(/\s+/).filter((word) => /^\p{L}/u.test(word));
-  return words
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join('');
-}
-
-// The message box is as tall as its text, so the whole email can be read without scrolling inside it.
-function fitMessageBox() {
-  const box = $('body');
-  box.style.height = 'auto';
-  box.style.height = `${box.scrollHeight + 2}px`;
-}
+const fitMessageBox = () => fitToText($('body'));
 
 function resetSendConfirmation() {
   state.confirmedNoAttachment = false;
@@ -131,7 +103,8 @@ async function refreshSettings({ resetTick = false } = {}) {
   renderSetup();
   renderFrom();
   renderAttachment({ resetTick });
-  show($('aiDraft'), Boolean(state.settings.ai.apiKey.trim()));
+  state.provider = await aiProvider(state.settings);
+  show($('aiDraft'), Boolean(state.provider));
 }
 
 // ---------- the draft ----------
@@ -208,7 +181,7 @@ function renderRecipientHelp() {
   } else if (emails.length === 0) {
     help.classList.add('warn');
     const asks = applyVia === 'dm' ? 'It asks for a direct message. ' : applyVia === 'comment' ? 'It asks people to comment. ' : '';
-    help.textContent = `There is no email address in this post. ${asks}Type the address if you know it, or use "Copy message" and send it on LinkedIn.`;
+    help.textContent = `There is no email address in this post. ${asks}Type the address if you know it, or open the Messages tab to write a LinkedIn message instead.`;
   }
   show(help, emails.length !== 1);
 }
@@ -246,7 +219,7 @@ function usePost(post) {
   flash($('postCard'));
   flash($('letter'));
 
-  if (state.settings.ai.auto && state.settings.ai.apiKey.trim()) rewriteWithAi();
+  if (state.settings.ai.auto && state.provider) rewriteWithAi();
 }
 
 function showNoPost(message, { offerPaste = false } = {}) {
@@ -261,25 +234,11 @@ function showNoPost(message, { offerPaste = false } = {}) {
 
 // ---------- reading the page ----------
 
-async function findTab(tabId) {
-  if (tabId) return chrome.tabs.get(Number(tabId)).catch(() => null);
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  return tab || null;
-}
-
-async function scan(tabId) {
-  const started = Date.now();
-  setReading(true);
-  try {
-    await readPage(tabId);
-  } finally {
-    setTimeout(() => setReading(false), Math.max(0, 450 - (Date.now() - started)));
-  }
-}
+const scan = (tabId) => whileReading(() => readPage(tabId));
 
 async function readPage(tabId) {
   const turn = ++state.scanCount;
-  const tab = await findTab(tabId || new URLSearchParams(location.search).get('tabId'));
+  const tab = await findTab(tabId || tabIdFromAddress());
   if (turn !== state.scanCount) return;
 
   if (!tab || !LINKEDIN.test(tab.url || '')) {
@@ -330,13 +289,12 @@ async function connectGmail() {
 
 async function rewriteWithAi() {
   if (state.busy || !state.post) return;
-  const { ai, profile } = state.settings;
+  const { profile } = state.settings;
   setBusy(true);
   setStatus('Asking the AI for a draft…');
   try {
     const draft = await draftWithAi({
-      apiKey: ai.apiKey,
-      model: ai.model,
+      settings: state.settings,
       post: state.post,
       profile,
       role: $('role').value.trim(),
@@ -349,7 +307,7 @@ async function rewriteWithAi() {
     fitMessageBox();
     state.edited = true;
     show($('rebuild'), true);
-    setStatus('AI draft ready. Read it through before sending.', 'ok');
+    setStatus(`Draft written by ${PROVIDER_LABEL[draft.provider]}. Read it through before sending.`, 'ok');
   } catch (error) {
     setStatus(error.message, 'error');
   } finally {
@@ -415,7 +373,37 @@ function markEdited() {
 $('openSettings').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('setupButton').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('rescan').addEventListener('click', () => scan());
-$('refresh').addEventListener('click', () => scan());
+
+// ---------- the two tabs ----------
+
+const TABS = { email: 'tabEmail', messages: 'tabMessages' };
+const VIEWS = { email: 'viewEmail', messages: 'viewMessages' };
+
+function selectView(view, { focus = false } = {}) {
+  state.view = view;
+  for (const [name, id] of Object.entries(TABS)) {
+    const selected = name === view;
+    $(id).setAttribute('aria-selected', String(selected));
+    $(id).tabIndex = selected ? 0 : -1;
+    show($(VIEWS[name]), selected);
+  }
+  if (focus) $(TABS[view]).focus();
+  if (view === 'messages') showMessages();
+  else if (!$('composer').hidden) fitMessageBox();
+}
+
+/** Reads whatever the showing tab is about: the hiring post, or the open conversation. */
+const readScreen = (tabId) => (state.view === 'messages' ? readConversation(tabId) : scan(tabId));
+
+for (const [name, id] of Object.entries(TABS)) {
+  $(id).addEventListener('click', () => selectView(name));
+  $(id).addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    selectView(name === 'email' ? 'messages' : 'email', { focus: true });
+  });
+}
+$('refresh').addEventListener('click', () => readScreen());
 $('nextPost').addEventListener('click', () => scan());
 $('rebuild').addEventListener('click', rebuildDraft);
 $('connect').addEventListener('click', connectGmail);
@@ -480,7 +468,7 @@ $('copy').addEventListener('click', async () => {
 
 // The toolbar icon was clicked while the panel was already open.
 chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type === 'hiremail:scan') scan(message.tabId);
+  if (message?.type === 'hiremail:scan') readScreen(message.tabId);
 });
 
 // Settings changed in the settings tab: pick them up without losing typed edits.
@@ -491,4 +479,12 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 });
 
 await refreshSettings({ resetTick: true });
-scan();
+initMessages({
+  // What the Email tab knows about the hiring post, for a first message to its poster.
+  getPost: () => (state.post ? { posterName: state.post.poster.name, role: $('role').value.trim(), company: $('company').value.trim() } : null),
+});
+
+// Opened on LinkedIn's messaging page: start on the Messages tab. Anywhere else, on Email.
+const openedOn = await findTab(tabIdFromAddress());
+if (/^https:\/\/www\.linkedin\.com\/messaging\b/.test(openedOn?.url || '')) selectView('messages');
+else scan();

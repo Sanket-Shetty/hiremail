@@ -9,7 +9,8 @@ const DEFAULTS = {
   profile: { name: '', title: '', years: '', skills: '', pitch: '', notice: '', phone: '', linkedin: '', portfolio: '' },
   templates: { subject: DEFAULT_SUBJECT, body: DEFAULT_BODY },
   google: { clientId: '', email: '' },
-  ai: { apiKey: '', model: DEFAULT_AI_MODEL, auto: false },
+  ai: { apiKey: '', model: DEFAULT_AI_MODEL, auto: false, builtIn: true },
+  replies: { tone: 'Professional', length: 'medium' },
   resume: null,
 };
 

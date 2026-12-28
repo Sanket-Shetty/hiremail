@@ -2,6 +2,7 @@
 import { DEFAULT_AI_MODEL, fileSizeText, fileToAttachment, loadSettings, saveSettings } from './lib/store.js';
 import { DEFAULT_BODY, DEFAULT_SUBJECT } from './lib/template.js';
 import * as gmail from './lib/gmail.js';
+import { builtInStatus, downloadBuiltIn } from './lib/ai.js';
 
 const $ = (id) => document.getElementById(id);
 let settings = await loadSettings();
@@ -145,13 +146,55 @@ $('templateReset').addEventListener('click', () => {
 
 // ---------- AI ----------
 
-const readAi = () => ({ apiKey: $('aiKey').value.trim(), model: $('aiModel').value.trim() || DEFAULT_AI_MODEL, auto: $('aiAuto').checked });
+const readAi = () => ({
+  apiKey: $('aiKey').value.trim(),
+  model: $('aiModel').value.trim() || DEFAULT_AI_MODEL,
+  auto: $('aiAuto').checked,
+  builtIn: $('aiBuiltIn').checked,
+});
 $('aiKey').value = settings.ai.apiKey;
 $('aiModel').value = settings.ai.model || DEFAULT_AI_MODEL;
 $('aiAuto').checked = settings.ai.auto;
+$('aiBuiltIn').checked = settings.ai.builtIn !== false;
+$('aiBuiltIn').addEventListener('change', () => saveSoon('ai', readAi));
 $('aiKey').addEventListener('input', () => saveSoon('ai', readAi));
 $('aiModel').addEventListener('input', () => saveSoon('ai', readAi));
 $('aiAuto').addEventListener('change', () => saveSoon('ai', readAi));
 
+// Chrome's built-in AI: say whether this computer has it, and offer the one-time download.
+const BUILT_IN_TEXT = {
+  unsupported: 'Not in this version of Chrome',
+  unavailable: 'This computer cannot run it',
+  downloadable: 'Needs a one-time download',
+  downloading: 'Downloading…',
+  available: 'Ready',
+};
+
+async function renderBuiltIn() {
+  const status = await builtInStatus();
+  $('builtInStatus').textContent = BUILT_IN_TEXT[status] || status;
+  $('builtInStatus').classList.toggle('ok', status === 'available');
+  $('builtInDownload').hidden = status !== 'downloadable';
+  return status;
+}
+
+$('builtInDownload').addEventListener('click', async () => {
+  const message = $('builtInMessage');
+  $('builtInDownload').disabled = true;
+  message.textContent = 'Starting the download. You can keep using Chrome; this can take several minutes.';
+  try {
+    await downloadBuiltIn((done) => {
+      $('builtInStatus').textContent = `Downloading… ${Math.round(done * 100)}%`;
+    });
+    message.textContent = (await renderBuiltIn()) === 'available' ? 'The model is ready.' : 'Chrome is still preparing the model. Check back in a few minutes.';
+  } catch (error) {
+    message.textContent = error.message;
+    await renderBuiltIn();
+  } finally {
+    $('builtInDownload').disabled = false;
+  }
+});
+
 renderResume();
 renderGmail();
+renderBuiltIn();

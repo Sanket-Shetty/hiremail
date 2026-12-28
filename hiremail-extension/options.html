@@ -157,26 +157,52 @@
       </section>
 
       <section class="sheet" id="ai">
-        <h2>AI rewriting (optional)</h2>
+        <h2>AI writing (optional)</h2>
         <p>
-          HireMail writes drafts with the template above, which costs nothing. If you want each draft rewritten to fit the post more closely, paste your own Anthropic API key
-          here. Each rewrite is then billed to that key by Anthropic: roughly one to two US cents with the default model, a fraction of a cent with the cheapest one. Leave this empty to
-          keep everything free.
+          HireMail drafts emails and LinkedIn messages from templates, which costs nothing. An AI can rewrite a draft to fit the post or the conversation more closely. There are
+          two ways to turn one on. If you set up both, your key is used.
+        </p>
+
+        <h3>Chrome's built-in AI</h3>
+        <p>
+          Free, with no key and no account. The model runs on this computer, so the post or conversation is not sent anywhere. It needs a recent desktop Chrome, about 22 GB of
+          free disk space, and a one-time download.
+        </p>
+        <div class="row">
+          <span class="pill" id="builtInStatus">Checking…</span>
+          <button type="button" class="btn btn-secondary" id="builtInDownload" hidden>Download the model</button>
+        </div>
+        <p class="hint" id="builtInMessage" role="status"></p>
+        <div class="stack">
+          <label class="check">
+            <input type="checkbox" id="aiBuiltIn" />
+            <span>Use Chrome's built-in AI when it is ready and no key is set below.</span>
+          </label>
+        </div>
+
+        <h3>Your own Anthropic API key</h3>
+        <p>
+          Better writing, billed to your key by Anthropic: roughly one to two US cents for an email with the default model, less for a LinkedIn message, and a fraction of a cent
+          with the cheapest model.
         </p>
         <div class="stack">
           <label>
             Anthropic API key
             <input class="input" id="aiKey" type="password" spellcheck="false" autocomplete="off" placeholder="Leave empty to stay free" />
-            <span class="hint">Stored in Chrome on this computer. With a key set, the post text and your details above are sent to Anthropic when you ask for a rewrite.</span>
+            <span class="hint">Stored in Chrome on this computer. With a key set, the post or conversation and your details above are sent to Anthropic when you ask for a draft.</span>
           </label>
           <label>
             Model
             <input class="input" id="aiModel" type="text" spellcheck="false" autocomplete="off" />
             <span class="hint">The default, claude-opus-5-6, gives the best writing. claude-haiku-5-5 is the cheapest.</span>
           </label>
+        </div>
+
+        <h3>When to use it</h3>
+        <div class="stack">
           <label class="check">
             <input type="checkbox" id="aiAuto" />
-            <span>Rewrite every draft with AI automatically. Otherwise it only runs when you press "Rewrite with AI".</span>
+            <span>Write every draft with AI automatically. Otherwise it only runs when you press "Rewrite with AI" or "Write with AI".</span>
           </label>
         </div>
       </section>

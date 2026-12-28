@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "HireMail: email recruiters from LinkedIn hiring posts",
+  "name": "HireMail: email and message recruiters from LinkedIn",
   "short_name": "HireMail",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA90zvhmq29gOSMkuf8OHxtve/sWHzz1hGoJU0WIeEmVCL4ZbsZzDJ5P4ZB31cEINNfskfDVcc+I0pr2g/aAaSx4rDCZD+wZ5+3joDJw66t0gRSuRtrWC2qbxBBBcW6IB1Z5a/TCDukLNnlfwS6iWgG6G3J1zUyN5IoZcr7s73cPecJ5cfl9B64U4M8clpxuVBR8NwQl8SwuDkfIET2X/G4EjKVSfAU5Ahdv1bsjBRuDHmowplvd3YObvSMwH5K2Z/3J3gdiv1Wxw+F3rD+lRnSbNqoPB5HBzxVMC1xV+0adVByaF31gApr6gz5OtFYiMBqqu/b0NRO9fqlgYUIMzOmQIDAQAB",
-  "description": "Reads the hiring post on your LinkedIn screen, drafts the application email and sends it from your Gmail with your resume attached.",
+  "description": "Drafts the application email for a LinkedIn hiring post and sends it from your Gmail, and drafts replies to LinkedIn messages.",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon16.png",
@@ -13,7 +13,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "Draft an email from the hiring post on screen",
+    "default_title": "Draft an email or a LinkedIn message",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"

@@ -259,11 +259,53 @@ input[type='checkbox'] {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 -14px 12px;
-  padding: 12px 14px;
+  margin: 0 -14px;
+  padding: 12px 14px 8px;
   background: rgba(10, 13, 20, 0.86);
   backdrop-filter: blur(12px);
+}
+
+/* Email / Messages */
+
+.tabs {
+  display: flex;
+  gap: 22px;
+  margin: 0 -14px 14px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  position: relative;
+  background: none;
+  border: 0;
+  padding: 8px 0 11px;
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--text);
 }
 
 .brand {
@@ -482,6 +524,151 @@ input[type='checkbox'] {
 
 .paste-box .textarea {
   margin-bottom: 8px;
+}
+
+/* Messages: the conversation, the choices, the draft */
+
+/* The conversation scrolls inside the card, newest message at the bottom. */
+.thread {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--line);
+  scrollbar-width: thin;
+  scrollbar-color: var(--raised-hover) transparent;
+}
+
+.thread:focus-visible {
+  outline-offset: -2px;
+}
+
+.speaker {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.speaker:first-child {
+  margin-top: 0;
+}
+
+.speaker.mine {
+  justify-self: end;
+}
+
+.bubble.plain {
+  max-width: 100%;
+}
+
+.chat-count {
+  flex: none;
+  margin-left: auto;
+  align-self: flex-start;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.bubble {
+  max-width: 88%;
+  padding: 8px 11px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.bubble.theirs {
+  justify-self: start;
+  background: var(--raised);
+  border-bottom-left-radius: 4px;
+}
+
+.bubble.mine {
+  justify-self: end;
+  background: rgba(53, 99, 245, 0.22);
+  border-bottom-right-radius: 4px;
+}
+
+.options-card {
+  display: grid;
+  gap: 16px;
+  padding: 14px;
+  margin-top: 12px;
+}
+
+.option-label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.option-note {
+  color: var(--faint);
+  font-weight: 400;
+  margin-left: 4px;
+}
+
+.options-card .chips {
+  margin: 0;
+}
+
+.options-card .chip {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+/* One choice out of a few, shown as a single bar. */
+.segmented {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.segmented .chip {
+  flex: 1 1 auto;
+  min-width: 0;
+  border-color: transparent;
+  background: transparent;
+  border-radius: 9px;
+  padding: 7px 6px;
+  font-size: 12.5px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.segmented .chip:hover {
+  background: var(--raised);
+}
+
+.segmented .chip[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.options-card .textarea:disabled {
+  opacity: 0.55;
+}
+
+#replyCard {
+  margin-top: 12px;
+}
+
+.reply-body {
+  min-height: 120px;
 }
 
 /* The letter */
@@ -709,6 +896,22 @@ input[type='checkbox'] {
   margin-bottom: 6px;
 }
 
+.sheet h3 {
+  font-size: 14.5px;
+  font-weight: 600;
+  margin: 26px 0 6px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.sheet h3 + p {
+  margin-bottom: 4px;
+}
+
+.sheet h3 ~ .stack {
+  margin-top: 14px;
+}
+
 .sheet > p,
 .sheet details > p {
   color: var(--muted);
@@ -890,5 +1093,9 @@ input[type='checkbox'] {
   .card.flash,
   .is-reading #refresh .icon {
     animation: none;
+  }
+
+  .tab {
+    transition: none;
   }
 }

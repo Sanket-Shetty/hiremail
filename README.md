@@ -2,6 +2,8 @@
 
 A Chrome extension for applying to jobs posted on LinkedIn. Scroll to a hiring post, click the HireMail icon, and a side panel opens with the email already written: recipient, subject, message and your resume attached. Press **Send email** and it goes out from your Gmail. You never open Gmail.
 
+A second tab, **Messages**, drafts replies to LinkedIn messages from a few presets and puts them in LinkedIn's message box for you to send.
+
 Drafting is free. It uses text rules and a template filled from your saved details, not AI.
 
 ## Install
@@ -63,6 +65,37 @@ When a post has no email address (many say "DM me" or "comment below"), the "To"
 
 If the panel picks the wrong post or finds none, select the post's text with your mouse and press **Read the post on screen** again, or use **Paste post text instead**.
 
+## LinkedIn messages
+
+The **Messages** tab at the top of the panel drafts replies to LinkedIn messages, and first messages.
+
+1. Open the conversation on LinkedIn, either on the Messaging page or as a chat window at the bottom of the screen.
+2. Open the Messages tab and press **Read the conversation**. The panel shows who it is with and the conversation from both sides, in a box you can scroll, newest message at the bottom. It shows what LinkedIn has loaded in the chat window, up to the latest 30 messages.
+3. Pick what you want to say (Interested, Tell me more, Schedule a call, Not right now, Not a fit, Follow up), a tone (Professional, Friendly, Casual, Assertive) and a length (Short, Medium, Long). Each choice redrafts the message at once from a template.
+4. Edit the draft if you like, then press **Put in the LinkedIn message box**. The text appears in LinkedIn's box. HireMail never presses Send: you read it there and send it yourself.
+
+When a conversation has nothing in it yet, the presets change to first messages: Ask about a role, Ask for a referral, Introduce myself. If the Email tab has read a hiring post, the first message uses that post's role, company and poster's name.
+
+With an AI turned on (next section), a **Write with AI** button appears. It reads the conversation that was read (the latest 30 messages with an Anthropic key, the latest 10 with Chrome's built-in AI), not only the last message, and follows anything you type under "Extra instructions for the AI".
+
+If the panel opens on LinkedIn's Messaging page it starts on the Messages tab; anywhere else it starts on Email. The refresh icon reads whichever tab is showing.
+
+## AI writing (optional)
+
+Templates write every draft for free. An AI can rewrite a draft to fit the post or conversation more closely, and there are two ways to turn one on in settings:
+
+| Option | Needs | Cost | Where the text goes |
+| --- | --- | --- | --- |
+| Chrome's built-in AI | A recent desktop Chrome, about 22 GB of free disk space, a one-time model download | Free | Nowhere: the model runs on your computer |
+| Your own Anthropic API key | A key from Anthropic | About 1 to 2 US cents per email with the default model, less per message | To Anthropic |
+
+If both are set up, the key is used.
+
+**ChatGPT and Claude subscriptions cannot be connected from the extension as it stands.** This was checked against both companies' documentation in December 2026:
+
+- Claude: Anthropic does not permit third-party apps to offer Claude sign-in or to send requests through a person's Free, Pro, Max or Ultra plan. An API key is the only supported route.
+- ChatGPT: OpenAI does let open-source tools use a person's ChatGPT plan ("Continue with ChatGPT"), but that flow is built for programs that run on the computer. The sign-in must return to a small local listener, and OpenAI asks that the tokens be kept out of browser storage. A browser extension alone cannot meet either condition. It would need a small helper program installed next to Chrome, or approval as an OpenAI commercial partner.
+
 ## Cost
 
 | Part | Cost |
@@ -70,20 +103,25 @@ If the panel picks the wrong post or finds none, select the post's text with you
 | Reading the post and writing the draft | Free |
 | Sending through Gmail | Free |
 | Google Cloud client | Free |
-| AI rewriting (optional, off by default) | Billed to your own Anthropic API key, about 1 to 2 US cents per rewrite with the default model |
+| Drafting LinkedIn messages from the presets | Free |
+| AI writing with Chrome's built-in AI (optional) | Free |
+| AI writing with your own Anthropic API key (optional) | Billed to that key, about 1 to 2 US cents per email with the default model |
 
-To use AI rewriting, paste an Anthropic API key under **AI rewriting** in settings. A **Rewrite with AI** button then appears in the panel. With the box empty, the extension never contacts any AI service.
+With no key set, the extension never contacts any AI service.
 
 ## Where your data goes
 
 - Your details, resume and settings are stored in Chrome on this computer only.
 - The email and resume go to Gmail when you press Send.
 - The Google sign-in token is kept in memory and is gone when Chrome closes.
-- With an AI key set, the post text and your details go to Anthropic when a rewrite runs. The default model, `claude-opus-5-6`, requires Anthropic's standard 30-day data retention.
+- A LinkedIn conversation is read only when you press Read the conversation, and is kept in the panel only while it is open.
+- With Chrome's built-in AI, the post or conversation is processed on your computer and sent nowhere.
+- With an Anthropic key set, the post or conversation and your details go to Anthropic when an AI draft runs. A conversation includes what the other person wrote. The default model, `claude-opus-5-6`, requires Anthropic's standard 30-day data retention.
 
 ## Limits
 
 - The post reader was checked against LinkedIn's live feed and post search in December 2026. LinkedIn changes its page structure often. The post reader has three ways to find a post (known containers, a layout guess, selected text) plus the paste box, but a LinkedIn redesign can still break the automatic path.
+- LinkedIn draws its chat inside a hidden section of the page (a shadow root), and sometimes inside a frame. The conversation reader looks through both. It has been run against mock pages built that way, not yet against live LinkedIn by this project's tests. If the text does not arrive in the message box, the message is copied instead so you can paste it.
 - Google signs you in for about an hour at a time. After that the extension renews silently when your Google session is still open, and shows Google's window when it is not.
 - On a work or school Google account, your administrator may block sign-in for an app you created yourself. A personal Gmail account works.
 
@@ -93,7 +131,8 @@ To use AI rewriting, paste an Anthropic API key under **AI rewriting** in settin
 hiremail-extension/
   manifest.json      extension definition
   background.js      opens the panel when the icon is clicked
-  panel.html/.js     the side panel
+  panel.html/.js     the side panel, and its Email tab
+  messages.js        the Messages tab
   options.html/.js   the settings page
   ui.css             styles for both
   lib/extract.js     finds the post on the LinkedIn page
@@ -102,6 +141,10 @@ hiremail-extension/
   lib/mime.js        builds the raw email with the attachment
   lib/config.js      The publisher's built-in Google client ID (empty by default)
   lib/gmail.js       Google sign-in and sending
-  lib/ai.js          optional AI rewrite
+  lib/ai.js          optional AI writing: Chrome's built-in AI or an Anthropic key
+  lib/thread.js      reads the open LinkedIn conversation and fills its message box
+  lib/replies.js     message presets, tones and lengths
+  lib/tab.js         which browser tab the panel works with
+  lib/ui.js          small helpers shared by the two tabs
 tests/               logic tests, run with: node --test tests/logic.test.mjs
 ```

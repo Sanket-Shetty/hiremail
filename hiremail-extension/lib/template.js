@@ -83,7 +83,7 @@ export function yearsText(years) {
   return `${value} ${Number(value) === 1 ? 'year' : 'years'}`;
 }
 
-function introFor(profile) {
+export function introFor(profile) {
   const title = (profile.title || '').trim();
   const years = yearsText(profile.years);
   const skills = splitSkills(profile.skills).slice(0, 4);

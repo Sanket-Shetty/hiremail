@@ -1,8 +1,16 @@
-// Optional: rewrite the draft with Claude. Used only when the user has pasted their own
-// Anthropic API key in Settings; without a key the extension never calls this.
+// Optional AI writing. HireMail drafts from templates for free; an AI only rewrites a draft
+// when one is available, and there are two ways to have one:
 //
-// This is a plain fetch because the extension ships without a build step, so the
-// Anthropic SDK (which needs bundling) is not available here.
+//   1. Chrome's built-in AI (Gemini Nano). Free, no key and no account: the model runs on
+//      this computer and nothing is sent anywhere. Needs a recent desktop Chrome and a
+//      one-time model download.
+//   2. The user's own Anthropic API key, pasted in Settings. Better writing, billed to
+//      that key by Anthropic.
+//
+// A key, when present, wins. Without either, nothing here is ever called.
+//
+// The Anthropic call is a plain fetch because the extension ships without a build step,
+// so the Anthropic SDK (which needs bundling) is not available here.
 import { DEFAULT_AI_MODEL } from './store.js';
 
 const API_URL = 'https://api.anthropic.com/v1/messages';
@@ -36,19 +44,11 @@ export class AiError extends Error {
   }
 }
 
-export async function draftWithAi({ apiKey, model, post, profile, role, company, attachResume, currentDraft }) {
+// ---------- Anthropic ----------
+
+async function callAnthropic({ apiKey, model, system, user, schema }) {
   const chosenModel = (model || '').trim() || DEFAULT_AI_MODEL;
   const useFallback = SUPPORTS_FALLBACK.test(chosenModel);
-
-  const request = {
-    job: { role: role || null, company: company || null, location: post.location || null },
-    poster: { name: post.poster?.name || null, headline: post.poster?.headline || null },
-    candidate: profile,
-    resume_attached: Boolean(attachResume),
-    subject_format_requested_by_post: post.subjectHint || null,
-    starting_draft: currentDraft,
-    post_text: post.text,
-  };
 
   const headers = {
     'content-type': 'application/json',
@@ -67,15 +67,10 @@ export async function draftWithAi({ apiKey, model, post, profile, role, company,
       body: JSON.stringify({
         model: chosenModel,
         max_tokens: 16000,
-        system: SYSTEM,
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
+        system,
+        output_config: { effort: 'low', ...(schema ? { format: { type: 'json_schema', schema } } : {}) },
         ...(useFallback ? { fallbacks: 'default' } : {}),
-        messages: [
-          {
-            role: 'user',
-            content: `Write the application email for this post. Everything you need is in this JSON:\n\n${JSON.stringify(request, null, 2)}`,
-          },
-        ],
+        messages: [{ role: 'user', content: user }],
       }),
     });
   } catch {
@@ -101,14 +96,123 @@ export async function draftWithAi({ apiKey, model, post, profile, role, company,
   if (data.stop_reason === 'max_tokens') throw new AiError('The AI draft was cut off. Try again.');
   if (data.stop_reason === 'schema_enforcement_failed') throw new AiError('The AI returned a draft in the wrong shape. Try again.');
 
-  const text = (data.content || [])
+  return (data.content || [])
     .filter((block) => block.type === 'text')
     .map((block) => block.text)
     .join('');
+}
+
+// ---------- Chrome's built-in AI ----------
+
+// The same options go to availability() and create(), as Chrome's documentation requires.
+const BUILT_IN_OPTIONS = {
+  expectedInputs: [{ type: 'text', languages: ['en'] }],
+  expectedOutputs: [{ type: 'text', languages: ['en'] }],
+};
+
+/**
+ * 'unsupported'  this Chrome has no built-in AI
+ * 'unavailable'  this computer cannot run it
+ * 'downloadable' it can, after a one-time model download
+ * 'downloading'  that download is running
+ * 'available'    ready to use
+ */
+export async function builtInStatus() {
+  if (typeof globalThis.LanguageModel === 'undefined') return 'unsupported';
+  try {
+    return await globalThis.LanguageModel.availability(BUILT_IN_OPTIONS);
+  } catch {
+    return 'unavailable';
+  }
+}
+
+async function builtInSession(system, onProgress) {
+  return globalThis.LanguageModel.create({
+    ...BUILT_IN_OPTIONS,
+    ...(system ? { initialPrompts: [{ role: 'system', content: system }] } : {}),
+    monitor(monitor) {
+      monitor.addEventListener('downloadprogress', (event) => onProgress?.(event.loaded));
+    },
+  });
+}
+
+/** Starts the one-time model download. Must be called from a click. */
+export async function downloadBuiltIn(onProgress) {
+  let session;
+  try {
+    session = await builtInSession('', onProgress);
+  } catch (error) {
+    throw new AiError(`Chrome could not get its AI model ready. ${error?.message || ''}`.trim());
+  } finally {
+    session?.destroy?.();
+  }
+}
+
+async function callBuiltIn({ system, user, schema }) {
+  let session;
+  try {
+    session = await builtInSession(system);
+    return await session.prompt(user, schema ? { responseConstraint: schema } : undefined);
+  } catch (error) {
+    throw new AiError(`Chrome's built-in AI could not write this. ${error?.message || ''}`.trim());
+  } finally {
+    session?.destroy?.();
+  }
+}
+
+// ---------- which one, and the two things it is asked to write ----------
+
+export const PROVIDER_SHORT = { anthropic: 'Claude', chrome: "Chrome's built-in AI" };
+
+export const PROVIDER_LABEL = {
+  anthropic: 'Claude, through your Anthropic key',
+  chrome: "Chrome's built-in AI, on this computer",
+};
+
+/** 'anthropic', 'chrome', or null when no AI can be used right now. */
+export async function aiProvider(settings) {
+  if ((settings.ai.apiKey || '').trim()) return 'anthropic';
+  if (settings.ai.builtIn !== false && (await builtInStatus()) === 'available') return 'chrome';
+  return null;
+}
+
+/** Free-form text from whichever AI is available. */
+export async function generateText({ settings, system, user }) {
+  const provider = await aiProvider(settings);
+  if (!provider) throw new AiError('No AI is set up. Settings has two ways to turn one on.');
+  const text =
+    provider === 'anthropic'
+      ? await callAnthropic({ apiKey: settings.ai.apiKey, model: settings.ai.model, system, user })
+      : await callBuiltIn({ system, user });
+  if (!text.trim()) throw new AiError('The AI returned nothing. Try again.');
+  return { text, provider };
+}
+
+/** The application email, rewritten to fit the post. */
+export async function draftWithAi({ settings, post, profile, role, company, attachResume, currentDraft }) {
+  const provider = await aiProvider(settings);
+  if (!provider) throw new AiError('No AI is set up. Settings has two ways to turn one on.');
+
+  const request = {
+    job: { role: role || null, company: company || null, location: post.location || null },
+    poster: { name: post.poster?.name || null, headline: post.poster?.headline || null },
+    candidate: profile,
+    resume_attached: Boolean(attachResume),
+    subject_format_requested_by_post: post.subjectHint || null,
+    starting_draft: currentDraft,
+    // The on-device model reads far less text at once than Claude does.
+    post_text: provider === 'chrome' ? (post.text || '').slice(0, 4000) : post.text,
+  };
+  const user = `Write the application email for this post. Everything you need is in this JSON:\n\n${JSON.stringify(request, null, 2)}`;
+
+  const text =
+    provider === 'anthropic'
+      ? await callAnthropic({ apiKey: settings.ai.apiKey, model: settings.ai.model, system: SYSTEM, user, schema: OUTPUT_SCHEMA })
+      : await callBuiltIn({ system: SYSTEM, user, schema: OUTPUT_SCHEMA });
   try {
     const draft = JSON.parse(text);
     if (typeof draft.subject !== 'string' || typeof draft.body !== 'string' || !draft.body.trim()) throw new Error('empty');
-    return { subject: draft.subject.trim(), body: draft.body.trim() };
+    return { subject: draft.subject.trim(), body: draft.body.trim(), provider };
   } catch {
     throw new AiError('The AI answer could not be read. The template draft is unchanged.');
   }
