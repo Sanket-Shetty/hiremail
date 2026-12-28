@@ -57,11 +57,11 @@ Two things to know before you publish to the Chrome Web Store:
 3. If the post lists several roles, click the one you want.
 4. Check the draft, edit anything, press **Send email**.
 
-Clicking the icon again reads whichever post is on screen now.
+For the next post, scroll to it and press **Read the post on screen**, the blue button at the top of the panel. The refresh icon next to the settings gear does the same, and so does clicking the HireMail icon again.
 
 When a post has no email address (many say "DM me" or "comment below"), the "To" box is empty and the panel says so. Type the address if you know it, or press **Copy message** and paste the text into a LinkedIn message.
 
-If the panel picks the wrong post or finds none, select the post's text with your mouse and click the icon again, or use **Paste post text instead**.
+If the panel picks the wrong post or finds none, select the post's text with your mouse and press **Read the post on screen** again, or use **Paste post text instead**.
 
 ## Cost
 

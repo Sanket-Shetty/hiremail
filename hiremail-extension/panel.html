@@ -9,10 +9,17 @@
   <body class="panel">
     <header class="panel-top">
       <div class="brand">
-        <img src="icons/icon48.png" alt="" width="22" height="22" />
+        <img src="icons/icon48.png" alt="" width="28" height="28" />
         <h1>HireMail</h1>
       </div>
-      <button type="button" class="btn-link" id="openSettings">Settings</button>
+      <div class="top-actions">
+        <button type="button" class="icon-btn" id="refresh" aria-label="Read the post on screen again" title="Read the post on screen again">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg>
+        </button>
+        <button type="button" class="icon-btn" id="openSettings" aria-label="Settings" title="Settings">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+        </button>
+      </div>
     </header>
 
     <section class="notice" id="setup" hidden>
@@ -22,40 +29,52 @@
     </section>
 
     <section class="post" aria-label="Hiring post">
-      <p class="post-empty" id="postEmpty">Looking for the post on screen…</p>
+      <button type="button" class="btn btn-primary btn-lg btn-block btn-read" id="rescan">
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><path d="M7 12h10" /></svg>
+        <span id="rescanLabel">Read the post on screen</span>
+      </button>
+      <p class="read-hint">Scroll LinkedIn until the hiring post is mid-screen, then press this for each new post.</p>
 
-      <div id="postFound" hidden>
-        <p class="post-by" id="posterName"></p>
-        <p class="post-headline" id="posterHeadline"></p>
+      <div class="card post-card" id="postCard">
+        <p class="post-empty" id="postEmpty">Looking for the post on screen…</p>
 
-        <div class="chips" id="roleChips" hidden></div>
+        <div id="postFound" hidden>
+          <div class="poster">
+            <span class="avatar" id="posterAvatar" aria-hidden="true"></span>
+            <div class="poster-text">
+              <p class="post-by" id="posterName"></p>
+              <p class="post-headline" id="posterHeadline"></p>
+            </div>
+          </div>
 
-        <div class="pair">
-          <label>
-            Role
-            <input class="input" id="role" type="text" autocomplete="off" placeholder="Role you are applying for" />
-          </label>
-          <label>
-            Company
-            <input class="input" id="company" type="text" autocomplete="off" placeholder="Not named in the post" />
-          </label>
+          <div class="roles" id="roleChips" hidden></div>
+
+          <div class="fields">
+            <div class="line">
+              <label for="role">Role</label>
+              <input id="role" type="text" autocomplete="off" placeholder="Role you are applying for" />
+            </div>
+            <div class="line">
+              <label for="company">Company</label>
+              <input id="company" type="text" autocomplete="off" placeholder="Not named in the post" />
+            </div>
+          </div>
         </div>
-      </div>
 
-      <div class="post-actions">
-        <button type="button" class="btn btn-secondary" id="rescan">Read the post on screen</button>
-        <button type="button" class="btn-link" id="rebuild" hidden>Rebuild draft</button>
-        <button type="button" class="btn-link" id="togglePaste">Paste post text instead</button>
-      </div>
+        <div class="post-actions">
+          <button type="button" class="btn-link" id="rebuild" hidden>Rebuild draft</button>
+          <button type="button" class="btn-link" id="togglePaste">Paste post text instead</button>
+        </div>
 
-      <div class="paste-box" id="pasteBox" hidden>
-        <textarea class="textarea" id="pasteText" rows="6" aria-label="Post text" placeholder="Paste the text of the hiring post here"></textarea>
-        <button type="button" class="btn btn-secondary" id="usePaste">Draft from this text</button>
+        <div class="paste-box" id="pasteBox" hidden>
+          <textarea class="textarea" id="pasteText" rows="6" aria-label="Post text" placeholder="Paste the text of the hiring post here"></textarea>
+          <button type="button" class="btn btn-secondary" id="usePaste">Draft from this text</button>
+        </div>
       </div>
     </section>
 
     <form id="composer" hidden novalidate>
-      <div class="letter">
+      <div class="card letter" id="letter">
         <div class="airmail" aria-hidden="true"></div>
 
         <div class="line">
@@ -81,6 +100,7 @@
         <div class="attach">
           <label>
             <input type="checkbox" id="attach" />
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" /></svg>
             <span>Attach</span>
             <span class="file-name" id="fileName">resume</span>
           </label>
@@ -90,18 +110,28 @@
       </div>
 
       <div class="actions">
-        <button type="submit" class="btn btn-primary" id="send">Send email</button>
-        <button type="button" class="btn btn-secondary" id="aiDraft" hidden>Rewrite with AI</button>
-        <button type="button" class="btn-link" id="copy">Copy message</button>
+        <button type="submit" class="btn btn-light btn-lg btn-block" id="send">
+          <svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4 20-7z" /></svg>
+          <span id="sendLabel">Send email</span>
+        </button>
+        <button type="button" class="btn btn-secondary" id="aiDraft" hidden>
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" /><path d="M19 15v4" /><path d="M17 17h4" /></svg>
+          Rewrite with AI
+        </button>
+        <button type="button" class="btn btn-secondary" id="copy">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
+          Copy message
+        </button>
       </div>
       <p class="status" id="status" role="status" aria-live="polite"></p>
     </form>
 
-    <section class="sent" id="sent" hidden>
+    <section class="card sent" id="sent" hidden>
+      <span class="sent-mark"><svg class="icon" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg></span>
       <h2>Email sent</h2>
       <p id="sentDetail"></p>
       <div class="actions">
-        <button type="button" class="btn btn-primary" id="nextPost">Read the next post</button>
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="nextPost">Read the next post</button>
         <a class="btn-link" href="https://mail.google.com/mail/#sent" target="_blank" rel="noopener">Open Sent in Gmail</a>
       </div>
     </section>

@@ -18,6 +18,7 @@ const state = {
   edited: false, // the user has typed in the subject or message
   oneOffFile: null, // a file chosen for this email only, instead of the saved resume
   scanCount: 0,
+  reading: 0, // reads of the page in flight
   busy: false,
   confirmedNoAttachment: false,
 };
@@ -37,6 +38,32 @@ function setBusy(busy) {
   $('send').disabled = busy;
   $('aiDraft').disabled = busy;
   $('rescan').disabled = busy;
+  $('refresh').disabled = busy;
+}
+
+// Both "read the post" buttons show that a read is running: the header icon turns, the
+// big button says so. Kept on for a moment so a fast read is still seen to have happened.
+function setReading(on) {
+  state.reading = Math.max(0, state.reading + (on ? 1 : -1));
+  const reading = state.reading > 0;
+  document.body.classList.toggle('is-reading', reading);
+  $('rescanLabel').textContent = reading ? 'Reading the post…' : 'Read the post on screen';
+}
+
+// A short highlight on the post card and the letter, so re-reading visibly did something
+// even when the new draft matches the old one.
+function flash(el) {
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+}
+
+function initialsOf(name) {
+  const words = (name || '').split(/\s+/).filter((word) => /^\p{L}/u.test(word));
+  return words
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join('');
 }
 
 // The message box is as tall as its text, so the whole email can be read without scrolling inside it.
@@ -48,7 +75,7 @@ function fitMessageBox() {
 
 function resetSendConfirmation() {
   state.confirmedNoAttachment = false;
-  $('send').textContent = 'Send email';
+  $('sendLabel').textContent = 'Send email';
 }
 
 const currentFile = () => state.oneOffFile || state.settings.resume;
@@ -96,7 +123,7 @@ function renderAttachment({ resetTick = false } = {}) {
   $('attach').disabled = !file;
   if (!file) $('attach').checked = false;
   else if (resetTick) $('attach').checked = true;
-  $('pickFile').textContent = file ? 'Use another file' : 'Choose a file';
+  $('pickFile').textContent = file ? 'Change file' : 'Choose a file';
 }
 
 async function refreshSettings({ resetTick = false } = {}) {
@@ -144,18 +171,27 @@ function renderRoleChips() {
     box.append(label);
     const current = $('role').value.trim();
     for (const role of roles) {
-      const text = role.experience ? `${role.title} (${role.experience})` : role.title;
-      box.append(
-        chip(
-          text,
-          () => {
-            $('role').value = role.title;
-            renderRoleChips();
-            rebuildDraft();
-          },
-          role.title === current,
-        ),
+      const row = chip(
+        role.title,
+        () => {
+          $('role').value = role.title;
+          renderRoleChips();
+          rebuildDraft();
+        },
+        role.title === current,
       );
+      row.className = 'chip role-row';
+      const title = document.createElement('span');
+      title.className = 'role-title';
+      title.textContent = role.title;
+      row.replaceChildren(title);
+      if (role.experience) {
+        const years = document.createElement('span');
+        years.className = 'role-years';
+        years.textContent = role.experience;
+        row.append(years);
+      }
+      box.append(row);
     }
   }
   show(box, roles.length > 1);
@@ -181,7 +217,10 @@ function usePost(post) {
   state.post = post;
   state.oneOffFile = null;
 
-  $('posterName').textContent = post.poster.name ? `Post by ${post.poster.name}` : 'Hiring post';
+  $('posterName').textContent = post.poster.name || post.company || 'Hiring post';
+  const initials = initialsOf(post.poster.name || post.company);
+  $('posterAvatar').textContent = initials;
+  show($('posterAvatar'), Boolean(initials));
   $('posterHeadline').textContent = post.poster.headline;
   show($('posterHeadline'), Boolean(post.poster.headline));
   $('role').value = post.roles[0]?.title || '';
@@ -204,6 +243,8 @@ function usePost(post) {
   renderRecipientHelp();
   rebuildDraft();
   setStatus('');
+  flash($('postCard'));
+  flash($('letter'));
 
   if (state.settings.ai.auto && state.settings.ai.apiKey.trim()) rewriteWithAi();
 }
@@ -227,12 +268,22 @@ async function findTab(tabId) {
 }
 
 async function scan(tabId) {
+  const started = Date.now();
+  setReading(true);
+  try {
+    await readPage(tabId);
+  } finally {
+    setTimeout(() => setReading(false), Math.max(0, 450 - (Date.now() - started)));
+  }
+}
+
+async function readPage(tabId) {
   const turn = ++state.scanCount;
   const tab = await findTab(tabId || new URLSearchParams(location.search).get('tabId'));
   if (turn !== state.scanCount) return;
 
   if (!tab || !LINKEDIN.test(tab.url || '')) {
-    showNoPost('Open LinkedIn, scroll until the hiring post is in the middle of the screen, then click the HireMail icon again.');
+    showNoPost('This tab is not LinkedIn. Open LinkedIn, scroll until the hiring post is in the middle of the screen, then press "Read the post on screen".');
     return;
   }
 
@@ -327,7 +378,7 @@ async function send(event) {
   const attachment = $('attach').checked ? currentFile() : null;
   if (!attachment && /\battach(?:ed|ing|ment)?\b/i.test(body) && !state.confirmedNoAttachment) {
     state.confirmedNoAttachment = true;
-    $('send').textContent = 'Send without attachment';
+    $('sendLabel').textContent = 'Send without attachment';
     return stop('Your message mentions an attachment, but no file is attached. Tick "Attach", or press the button again to send as it is.');
   }
 
@@ -364,6 +415,7 @@ function markEdited() {
 $('openSettings').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('setupButton').addEventListener('click', () => chrome.runtime.openOptionsPage());
 $('rescan').addEventListener('click', () => scan());
+$('refresh').addEventListener('click', () => scan());
 $('nextPost').addEventListener('click', () => scan());
 $('rebuild').addEventListener('click', rebuildDraft);
 $('connect').addEventListener('click', connectGmail);
