@@ -246,10 +246,14 @@ export function parsePost(extracted = {}) {
   const text = body.length >= 120 || !full ? body : full;
   const lines = text.split('\n').map((l) => l.trim());
 
+  // A job listing states its role, company and location outright, and its "author" is the
+  // person under "Meet the hiring team", if there is one. Nothing is guessed from the text.
+  const isJob = extracted.kind === 'job';
+
   let postedByCompany = false;
   let name = cleanPersonName(extracted.authorName);
   let headline = normalise(extracted.authorHeadline).split('\n')[0] || '';
-  if (!name || !headline) {
+  if (!isJob && (!name || !headline)) {
     // LinkedIn's current design gives the name through the profile link but has no
     // marker for the headline; the card's text has both.
     const guess = authorFromText(full || body);
@@ -259,7 +263,9 @@ export function parsePost(extracted = {}) {
   }
 
   const emails = findEmails(text, extracted.mailtos || []);
-  const roles = findRoles(lines, text);
+  const experience = lines.map(experienceOn).find(Boolean) || '';
+  const givenRole = normalise(extracted.role).split('\n')[0] || '';
+  const roles = isJob && givenRole ? [{ title: givenRole, experience }] : findRoles(lines, text);
 
   let applyVia = 'unknown';
   if (emails.length) applyVia = 'email';
@@ -267,17 +273,18 @@ export function parsePost(extracted = {}) {
   else if (/\bcomment/i.test(text)) applyVia = 'comment';
 
   return {
+    kind: isJob ? 'job' : 'post',
     text,
     emails,
     roles,
-    company: findCompany(lines, text) || (postedByCompany ? name : ''),
-    location: labelled(lines, '(?:job\\s+|work\\s+)?location|based\\s+(?:in|at)'),
-    experience: lines.map(experienceOn).find(Boolean) || '',
+    company: (isJob && normalise(extracted.company).split('\n')[0]) || findCompany(lines, text) || (postedByCompany ? name : ''),
+    location: (isJob && normalise(extracted.location).split('\n')[0]) || labelled(lines, '(?:job\\s+|work\\s+)?location|based\\s+(?:in|at)'),
+    experience,
     subjectHint: findSubjectHint(lines),
     applyVia,
     // A company is not greeted by "first name": "Hi Acme," would read wrong.
     poster: { name, firstName: postedByCompany ? '' : firstNameOf(name), headline },
     postUrl: extracted.postUrl || '',
-    looksLikeHiring: /\bhiring\b|\bopenings?\b|\bvacanc|\bopen (?:positions?|roles?)\b|\blooking for\b|\bjob\b|\bresumes?\b|\bcv\b|\brecruit/i.test(text),
+    looksLikeHiring: isJob || /\bhiring\b|\bopenings?\b|\bvacanc|\bopen (?:positions?|roles?)\b|\blooking for\b|\bjob\b|\bresumes?\b|\bcv\b|\brecruit/i.test(text),
   };
 }

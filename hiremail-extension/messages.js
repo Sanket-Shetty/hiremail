@@ -5,7 +5,7 @@ import { LINKEDIN, findTab, tabIdFromAddress } from './lib/tab.js';
 import { loadSettings, saveSettings } from './lib/store.js';
 import { DEFAULT_LENGTH, DEFAULT_TONE, LENGTHS, TONES, buildReply, cleanReply, intentsFor, isFirstMessage, replyPrompt, suggestIntent } from './lib/replies.js';
 import { PROVIDER_SHORT, aiProvider, generateText } from './lib/ai.js';
-import { fitToText, flash, initialsOf, whileReading } from './lib/ui.js';
+import { fitToText, flash, initialsOf, onWidthChange, whileReading } from './lib/ui.js';
 import { firstNameOf } from './lib/parser.js';
 
 const $ = (id) => document.getElementById(id);
@@ -366,7 +366,7 @@ export async function initMessages({ getPost }) {
     // Keep what the person typed; a new name only goes into a draft they have not touched.
     if (!state.edited) draftFromTemplate();
   });
-  new ResizeObserver(fitDraft).observe(document.body);
+  onWidthChange(fitDraft);
 
   chrome.storage.onChanged.addListener(async (changes, area) => {
     if (area !== 'local' || changes.replies) return;

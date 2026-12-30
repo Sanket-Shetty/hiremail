@@ -131,6 +131,21 @@ $('gmailDisconnect').addEventListener('click', async () => {
   $('gmailMessage').textContent = 'Disconnected.';
 });
 
+// ---------- sending, shortcut ----------
+
+$('sendUndo').checked = settings.sending.undo !== false;
+$('sendUndo').addEventListener('change', () => saveSoon('sending', () => ({ undo: $('sendUndo').checked })));
+
+async function renderShortcut() {
+  const commands = await chrome.commands.getAll();
+  const keys = commands.find((command) => command.name === '_execute_action')?.shortcut || '';
+  $('shortcutKeys').textContent = keys || 'No shortcut set';
+  $('shortcutKeys').classList.toggle('ok', Boolean(keys));
+}
+// Chrome keeps shortcuts on its own page; an extension can open it but not change them.
+$('shortcutChange').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }));
+window.addEventListener('focus', renderShortcut);
+
 // ---------- template ----------
 
 const readTemplates = () => ({ subject: $('templateSubject').value, body: $('templateBody').value });
@@ -198,3 +213,4 @@ $('builtInDownload').addEventListener('click', async () => {
 renderResume();
 renderGmail();
 renderBuiltIn();
+renderShortcut();

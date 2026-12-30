@@ -8,6 +8,7 @@ import { buildMime, encodeHeaderText } from '../hiremail-extension/lib/mime.js';
 import { clientIdFor, hasBuiltInClient } from '../hiremail-extension/lib/gmail.js';
 import { FIRST_INTENTS, LENGTHS, REPLY_INTENTS, TONES, buildReply, cleanReply, intentsFor, replyPrompt, suggestIntent } from '../hiremail-extension/lib/replies.js';
 import { aiProvider, builtInStatus } from '../hiremail-extension/lib/ai.js';
+import { sentLabel, sentThisWeek, weekStart, withEntry } from '../hiremail-extension/lib/stats.js';
 import { analyticsPost, paymentsPost, multiRolePost, profile } from './samples.mjs';
 
 const decode = (base64) => Buffer.from(base64.replace(/\s+/g, ''), 'base64').toString('utf8');
@@ -310,4 +311,69 @@ test('AI choice: a key wins, then Chrome\'s built-in AI when it is ready and all
   globalThis.LanguageModel = { availability: async () => { throw new Error('no'); } };
   assert.equal(await builtInStatus(), 'unavailable');
   delete globalThis.LanguageModel;
+});
+
+// ---------- job listings ----------
+
+test('job listing: its own role, company and location are used, and bullets in the description are not roles', () => {
+  const job = parsePost({
+    kind: 'job',
+    role: 'Senior Data Analyst',
+    company: 'Northwind Labs',
+    location: 'Bengaluru, Karnataka, India',
+    authorName: 'Vikram Nair',
+    authorHeadline: 'Talent Partner at Northwind Labs',
+    mailtos: ['careers@northwind.example'],
+    postUrl: 'https://www.linkedin.com/jobs/view/4000000001/',
+    bodyText: 'Summary\nJoin our analytics team.\n\nExperience: 4-6 Years\n\nWhat you will do\n• Senior Analyst – Reporting\n• Manager – Insights\nWe are looking for a strong communicator.',
+  });
+  assert.equal(job.kind, 'job');
+  assert.deepEqual(job.roles, [{ title: 'Senior Data Analyst', experience: '4-6 Years' }]);
+  assert.equal(job.company, 'Northwind Labs');
+  assert.equal(job.location, 'Bengaluru, Karnataka, India');
+  assert.deepEqual(job.emails, ['careers@northwind.example']);
+  assert.equal(job.poster.firstName, 'Vikram');
+  assert.equal(job.looksLikeHiring, true);
+  const draft = buildDraft({ profile, post: job, role: job.roles[0].title, company: job.company, attachResume: true });
+  assert.match(draft.body, /^Hi Vikram,\n\nI saw your LinkedIn post about the opening for Senior Data Analyst at Northwind Labs in Bengaluru, Karnataka, India/);
+
+  // Nobody named and no email: still a job, greeted generally.
+  const bare = parsePost({ kind: 'job', role: 'Business Analyst - Sales', company: 'Northwind Labs', location: '', bodyText: 'Summary\nA role in the sales analytics team working with dashboards and forecasts.' });
+  assert.equal(bare.poster.name, '');
+  assert.equal(bare.poster.firstName, '');
+  assert.deepEqual(bare.emails, []);
+  assert.equal(parsePost({ bodyText: 'We are hiring a Data Analyst. Apply now.' }).kind, 'post');
+});
+
+// ---------- weekly count ----------
+
+test('weekly count: weeks start on Monday, the log stays short, and the label is a plain count', () => {
+  const at = (text) => new Date(text).getTime();
+  // Wednesday 30 Dec 2026: the week began on Monday 28 Dec at midnight, local time.
+  const now = new Date(2026, 11, 30, 15, 0, 0);
+  assert.equal(weekStart(now), new Date(2026, 11, 28, 0, 0, 0).getTime());
+  assert.equal(weekStart(new Date(2026, 11, 28, 0, 0, 1)), new Date(2026, 11, 28).getTime(), 'Monday belongs to its own week');
+  assert.equal(weekStart(new Date(2027, 0, 3, 23, 59)), new Date(2026, 11, 28).getTime(), 'Sunday is the last day of the week');
+
+  const log = [
+    { at: new Date(2026, 11, 27, 23, 50).getTime() }, // Sunday night: last week
+    { at: new Date(2026, 11, 28, 9, 0).getTime() },
+    { at: new Date(2026, 11, 30, 14, 0).getTime() },
+  ];
+  assert.equal(sentThisWeek(log, now), 2);
+  assert.equal(sentThisWeek([], now), 0);
+  assert.equal(sentThisWeek(undefined, now), 0);
+
+  const grown = withEntry(log, { to: 'a@b.co', role: 'Analyst', company: 'Acme' }, now.getTime());
+  assert.equal(grown.length, 4);
+  assert.deepEqual(grown[3], { at: now.getTime(), to: 'a@b.co', role: 'Analyst', company: 'Acme' });
+  const old = [{ at: now.getTime() - 200 * 86400000 }, ...Array.from({ length: 600 }, (_, i) => ({ at: now.getTime() - i * 1000 })).reverse()];
+  const trimmed = withEntry(old, {}, now.getTime());
+  assert.equal(trimmed.length, 500, 'the log is capped');
+  assert.ok(trimmed.every((entry) => entry.at > now.getTime() - 181 * 86400000), 'and old entries are dropped');
+
+  assert.equal(sentLabel(5), '5 mails sent');
+  assert.equal(sentLabel(1), '1 mail sent');
+  assert.equal(sentLabel(0), '0 mails sent');
+  assert.equal(sentLabel(undefined), '0 mails sent');
 });

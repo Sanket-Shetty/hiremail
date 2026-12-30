@@ -45,3 +45,22 @@ export function fitToText(box) {
   box.style.height = 'auto';
   box.style.height = `${box.scrollHeight + 2}px`;
 }
+
+/**
+ * Runs `refit` when the panel gets wider or narrower, which is when text wraps differently.
+ * It ignores height: refitting changes the page's height, and reacting to that in the same
+ * frame is what makes Chrome report "ResizeObserver loop completed with undelivered notifications".
+ */
+export function onWidthChange(refit) {
+  let width = document.documentElement.clientWidth;
+  let queued = 0;
+  const observer = new ResizeObserver(() => {
+    const now = document.documentElement.clientWidth;
+    if (now === width) return;
+    width = now;
+    cancelAnimationFrame(queued);
+    queued = requestAnimationFrame(refit);
+  });
+  observer.observe(document.documentElement);
+  return observer;
+}

@@ -1,4 +1,5 @@
-// Clicking the toolbar icon opens the side panel and asks it to read the post on screen.
+// Clicking the toolbar icon, or pressing the keyboard shortcut (the "_execute_action" command
+// in the manifest), opens the side panel and asks it to read what is on screen.
 // sidePanel.open() has to be the first call in the click handler: Chrome only allows it
 // while the click still counts as a user gesture.
 chrome.action.onClicked.addListener((tab) => {

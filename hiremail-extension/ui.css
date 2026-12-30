@@ -335,6 +335,22 @@ input[type='checkbox'] {
   animation: turn 0.7s linear infinite;
 }
 
+/* How many emails went out this week */
+
+.week {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.week-count {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .notice {
   background: var(--warn-bg);
   border: 1px solid rgba(245, 196, 81, 0.28);
@@ -804,6 +820,64 @@ input[type='checkbox'] {
   font-size: 13.5px;
 }
 
+/* The five seconds after Send in which it can still be cancelled */
+
+.undo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 4px 4px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.undo-text {
+  font-weight: 600;
+}
+
+.undo .btn {
+  flex: none;
+  min-height: 36px;
+  border-radius: 9px;
+}
+
+.undo-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+}
+
+.undo-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  animation: drain 5s linear forwards;
+}
+
+@keyframes drain {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.test-link {
+  margin-top: 4px;
+}
+
+.sent-week {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
 .status {
   margin-top: 12px;
   font-size: 13px;
@@ -1097,5 +1171,9 @@ input[type='checkbox'] {
 
   .tab {
     transition: none;
+  }
+
+  .undo-bar span {
+    animation: none;
   }
 }

@@ -61,6 +61,16 @@ Two things to know before you publish to the Chrome Web Store:
 
 For the next post, scroll to it and press **Read the post on screen**, the blue button at the top of the panel. The refresh icon next to the settings gear does the same, and so does clicking the HireMail icon again.
 
+**Job listings.** The same button works on LinkedIn's Jobs pages (a job's own page, or a job opened from search results). It reads the title, company, location and description, and when the listing has a "Meet the hiring team" section, the person named there becomes the one you write to. Most listings give no email address; the panel then points you to the Messages tab to write to the hiring person on LinkedIn.
+
+**Undo.** After you press Send, the email waits five seconds and an Undo button shows. Press it and nothing is sent. The email leaves only when the five seconds are up and the panel is still open. This can be switched off in settings.
+
+**Test email.** "Send a test to myself", under the buttons, sends the email exactly as written, with the resume, to your own address with "[Test]" in the subject. It goes to nobody else and is not counted.
+
+**Keyboard shortcut.** Alt+Shift+H (Option+Shift+H on a Mac) opens the panel and reads what is on screen; press it again for the next post. Settings shows the shortcut and a button to change it. In the email, Ctrl+Enter (Cmd+Enter on a Mac) presses Send.
+
+**Weekly count.** The top of the Email tab shows how many application emails you have sent this week, for example "5 mails sent". Weeks start on Monday. Test emails are not counted.
+
 When a post has no email address (many say "DM me" or "comment below"), the "To" box is empty and the panel says so. Type the address if you know it, or press **Copy message** and paste the text into a LinkedIn message.
 
 If the panel picks the wrong post or finds none, select the post's text with your mouse and press **Read the post on screen** again, or use **Paste post text instead**.
@@ -114,6 +124,7 @@ With no key set, the extension never contacts any AI service.
 - Your details, resume and settings are stored in Chrome on this computer only.
 - The email and resume go to Gmail when you press Send.
 - The Google sign-in token is kept in memory and is gone when Chrome closes.
+- A short log of the emails you sent (time, address, role, company) is kept in Chrome on this computer for the weekly count. It is sent nowhere.
 - A LinkedIn conversation is read only when you press Read the conversation, and is kept in the panel only while it is open.
 - With Chrome's built-in AI, the post or conversation is processed on your computer and sent nowhere.
 - With an Anthropic key set, the post or conversation and your details go to Anthropic when an AI draft runs. A conversation includes what the other person wrote. The default model, `claude-opus-5-6`, requires Anthropic's standard 30-day data retention.
@@ -122,6 +133,8 @@ With no key set, the extension never contacts any AI service.
 
 - The post reader was checked against LinkedIn's live feed and post search in December 2026. LinkedIn changes its page structure often. The post reader has three ways to find a post (known containers, a layout guess, selected text) plus the paste box, but a LinkedIn redesign can still break the automatic path.
 - LinkedIn draws its chat inside a hidden section of the page (a shadow root), and sometimes inside a frame. The conversation reader looks through both. It has been run against mock pages built that way, not yet against live LinkedIn by this project's tests. If the text does not arrive in the message box, the message is copied instead so you can paste it.
+- Job listings: reading the title, company, location and description was checked on LinkedIn's live Jobs pages in December 2026. The "Meet the hiring team" part has only been run against mock pages, because none of the live listings checked had one.
+- The keyboard shortcut is set when the extension is installed. If another extension already uses the same keys, Chrome leaves it unset; set one from the settings page.
 - Google signs you in for about an hour at a time. After that the extension renews silently when your Google session is still open, and shows Google's window when it is not.
 - On a work or school Google account, your administrator may block sign-in for an app you created yourself. A personal Gmail account works.
 
@@ -135,7 +148,7 @@ hiremail-extension/
   messages.js        the Messages tab
   options.html/.js   the settings page
   ui.css             styles for both
-  lib/extract.js     finds the post on the LinkedIn page
+  lib/extract.js     finds the post, or the job listing, on the LinkedIn page
   lib/parser.js      pulls role, company, email, poster out of the text
   lib/template.js    fills the email template
   lib/mime.js        builds the raw email with the attachment
@@ -146,5 +159,6 @@ hiremail-extension/
   lib/replies.js     message presets, tones and lengths
   lib/tab.js         which browser tab the panel works with
   lib/ui.js          small helpers shared by the two tabs
+  lib/stats.js       the weekly count of sent emails
 tests/               logic tests, run with: node --test tests/logic.test.mjs
 ```

@@ -11,6 +11,7 @@ const DEFAULTS = {
   google: { clientId: '', email: '' },
   ai: { apiKey: '', model: DEFAULT_AI_MODEL, auto: false, builtIn: true },
   replies: { tone: 'Professional', length: 'medium' },
+  sending: { undo: true }, // wait five seconds after Send so it can be cancelled
   resume: null,
 };
 

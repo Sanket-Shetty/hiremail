@@ -7,8 +7,9 @@ import { fileSizeText, fileToAttachment, loadSettings } from './lib/store.js';
 import * as gmail from './lib/gmail.js';
 import { PROVIDER_LABEL, aiProvider, draftWithAi } from './lib/ai.js';
 import { LINKEDIN, findTab, tabIdFromAddress } from './lib/tab.js';
-import { fitToText, flash, initialsOf, whileReading } from './lib/ui.js';
+import { fitToText, flash, initialsOf, onWidthChange, whileReading } from './lib/ui.js';
 import { initMessages, readConversation, showMessages } from './messages.js';
+import { loadSentLog, recordSent, sentLabel, sentThisWeek } from './lib/stats.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (el, visible) => {
@@ -23,6 +24,8 @@ const state = {
   scanCount: 0,
   view: 'email', // which tab is showing: 'email' or 'messages'
   provider: null, // the AI that can be used right now, if any
+  sentLog: [], // emails sent from here, for the weekly count
+  undo: null, // a send that is counting down and can still be cancelled
   busy: false,
   confirmedNoAttachment: false,
 };
@@ -41,6 +44,7 @@ function setBusy(busy) {
   $('aiDraft').disabled = busy;
   $('rescan').disabled = busy;
   $('refresh').disabled = busy;
+  $('sendTest').disabled = busy;
 }
 
 const fitMessageBox = () => fitToText($('body'));
@@ -81,6 +85,12 @@ function renderSetup() {
   show($('setup'), missing.length > 0);
 }
 
+function renderWeek() {
+  const label = sentLabel(sentThisWeek(state.sentLog));
+  $('weekCount').textContent = label;
+  return label;
+}
+
 function renderFrom() {
   const { profile, google } = state.settings;
   const connected = Boolean(google.email);
@@ -100,6 +110,8 @@ function renderAttachment({ resetTick = false } = {}) {
 
 async function refreshSettings({ resetTick = false } = {}) {
   state.settings = await loadSettings();
+  state.sentLog = await loadSentLog();
+  renderWeek();
   renderSetup();
   renderFrom();
   renderAttachment({ resetTick });
@@ -178,6 +190,12 @@ function renderRecipientHelp() {
   if (emails.length > 1) {
     help.append('The post gives more than one address: ');
     for (const email of emails) help.append(chip(email, () => ($('to').value = email)));
+  } else if (emails.length === 0 && state.post.kind === 'job') {
+    help.classList.add('warn');
+    const who = state.post.poster.firstName;
+    help.textContent = who
+      ? `This job listing has no email address. Open the Messages tab to write to ${who} on LinkedIn, or type an address if you know one.`
+      : 'This job listing has no email address and names nobody from the hiring team. Type an address if you know one, or apply on LinkedIn.';
   } else if (emails.length === 0) {
     help.classList.add('warn');
     const asks = applyVia === 'dm' ? 'It asks for a direct message. ' : applyVia === 'comment' ? 'It asks people to comment. ' : '';
@@ -187,6 +205,7 @@ function renderRecipientHelp() {
 }
 
 function usePost(post) {
+  cancelUndo();
   state.post = post;
   state.oneOffFile = null;
 
@@ -194,8 +213,10 @@ function usePost(post) {
   const initials = initialsOf(post.poster.name || post.company);
   $('posterAvatar').textContent = initials;
   show($('posterAvatar'), Boolean(initials));
-  $('posterHeadline').textContent = post.poster.headline;
-  show($('posterHeadline'), Boolean(post.poster.headline));
+  // A job listing with nobody named shows the company, with where the job is.
+  const headline = post.poster.headline || (post.kind === 'job' ? ['Job listing', post.location].filter(Boolean).join(' · ') : '');
+  $('posterHeadline').textContent = headline;
+  show($('posterHeadline'), Boolean(headline));
   $('role').value = post.roles[0]?.title || '';
   $('company').value = post.company;
   $('to').value = post.emails[0] || '';
@@ -223,6 +244,7 @@ function usePost(post) {
 }
 
 function showNoPost(message, { offerPaste = false } = {}) {
+  cancelUndo();
   state.post = null;
   $('postEmpty').textContent = message;
   show($('postEmpty'), true);
@@ -315,48 +337,132 @@ async function rewriteWithAi() {
   }
 }
 
-async function send(event) {
-  event.preventDefault();
-  if (state.busy) return;
-
+// What is about to go out, read from the form once so that the email sent is the one that was checked.
+function readEmail() {
   const to = $('to').value.trim();
-  const subject = $('subject').value.trim();
-  const body = $('body').value.trim();
-  const recipients = splitAddresses(to);
-
-  const stop = (message, field) => {
-    setStatus(message, 'error');
-    field?.focus();
+  return {
+    to,
+    recipients: splitAddresses(to),
+    subject: $('subject').value.trim(),
+    body: $('body').value.trim(),
+    attachment: $('attach').checked ? currentFile() : null,
+    role: $('role').value.trim(),
+    company: $('company').value.trim(),
   };
-  if (!recipients.length) return stop('Add the email address to send to.', $('to'));
-  if (!recipients.every(isEmail)) return stop('The "To" address does not look like an email address.', $('to'));
-  if (!subject) return stop('Add a subject.', $('subject'));
-  if (!body) return stop('The message is empty.', $('body'));
+}
 
-  const attachment = $('attach').checked ? currentFile() : null;
-  if (!attachment && /\battach(?:ed|ing|ment)?\b/i.test(body) && !state.confirmedNoAttachment) {
-    state.confirmedNoAttachment = true;
-    $('sendLabel').textContent = 'Send without attachment';
-    return stop('Your message mentions an attachment, but no file is attached. Tick "Attach", or press the button again to send as it is.');
-  }
+const stopWith = (message, field) => {
+  setStatus(message, 'error');
+  field?.focus();
+};
 
-  if (!state.settings.google.email && !(await connectGmail())) return;
-
+async function deliver(email) {
   setBusy(true);
   setStatus('Sending…');
   try {
     const { profile, google } = state.settings;
-    const mime = buildMime({ fromEmail: google.email, fromName: profile.name, to, subject, body, attachment });
+    const mime = buildMime({ fromEmail: google.email, fromName: profile.name, to: email.to, subject: email.subject, body: email.body, attachment: email.attachment });
     await gmail.sendMime(mime);
-    const role = $('role').value.trim();
     $('sentDetail').textContent =
-      `To ${recipients.join(', ')}${role ? ` for ${role}` : ''}` + (attachment ? `, with ${attachment.name} attached.` : ', without an attachment.');
+      `To ${email.recipients.join(', ')}${email.role ? ` for ${email.role}` : ''}` + (email.attachment ? `, with ${email.attachment.name} attached.` : ', without an attachment.');
+    state.sentLog = await recordSent({ to: email.recipients[0], role: email.role, company: email.company });
+    $('sentWeek').textContent = `${renderWeek()} this week.`;
     show($('composer'), false);
     show($('sent'), true);
     resetSendConfirmation();
     setStatus('');
   } catch (error) {
     setStatus(error.message || 'The email could not be sent.', 'error');
+  } finally {
+    setBusy(false);
+  }
+}
+
+// ----- undo: Send waits five seconds, and the email only leaves if nobody cancels -----
+
+const UNDO_SECONDS = 5;
+
+function cancelUndo({ announce = false } = {}) {
+  if (!state.undo) return;
+  clearInterval(state.undo.timer);
+  state.undo = null;
+  $('letter').inert = false;
+  show($('undo'), false);
+  show($('send'), true);
+  if (announce) {
+    setStatus('Not sent. The email is still here to edit.');
+    $('send').focus();
+  }
+}
+
+function startUndo(email) {
+  const ends = Date.now() + UNDO_SECONDS * 1000;
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((ends - Date.now()) / 1000));
+    $('undoText').textContent = `Sending in ${left} second${left === 1 ? '' : 's'}`;
+    if (Date.now() < ends) return;
+    cancelUndo();
+    deliver(email);
+  };
+  state.undo = { timer: setInterval(tick, 200) };
+  $('letter').inert = true; // what was checked is what goes out
+  show($('send'), false);
+  show($('undo'), true);
+  // Restart the shrinking bar.
+  $('undoFill').style.animation = 'none';
+  void $('undoFill').offsetWidth;
+  $('undoFill').style.animation = '';
+  setStatus('');
+  tick();
+  $('undoButton').focus();
+}
+
+async function send(event) {
+  event.preventDefault();
+  if (state.busy || state.undo) return;
+
+  const email = readEmail();
+  if (!email.recipients.length) return stopWith('Add the email address to send to.', $('to'));
+  if (!email.recipients.every(isEmail)) return stopWith('The "To" address does not look like an email address.', $('to'));
+  if (!email.subject) return stopWith('Add a subject.', $('subject'));
+  if (!email.body) return stopWith('The message is empty.', $('body'));
+
+  if (!email.attachment && /\battach(?:ed|ing|ment)?\b/i.test(email.body) && !state.confirmedNoAttachment) {
+    state.confirmedNoAttachment = true;
+    $('sendLabel').textContent = 'Send without attachment';
+    return stopWith('Your message mentions an attachment, but no file is attached. Tick "Attach", or press the button again to send as it is.');
+  }
+
+  if (!state.settings.google.email && !(await connectGmail())) return;
+
+  if (state.settings.sending.undo) startUndo(email);
+  else deliver(email);
+}
+
+// The same email, sent to the user's own address, so they can see what a recruiter would get.
+async function sendTest() {
+  if (state.busy || state.undo) return;
+  const email = readEmail();
+  if (!email.subject) return stopWith('Add a subject.', $('subject'));
+  if (!email.body) return stopWith('The message is empty.', $('body'));
+  if (!state.settings.google.email && !(await connectGmail())) return;
+
+  setBusy(true);
+  setStatus('Sending a test to you…');
+  try {
+    const { profile, google } = state.settings;
+    const mime = buildMime({
+      fromEmail: google.email,
+      fromName: profile.name,
+      to: google.email,
+      subject: `[Test] ${email.subject}`,
+      body: email.body,
+      attachment: email.attachment,
+    });
+    await gmail.sendMime(mime);
+    setStatus(`Test sent to ${google.email}. Open your inbox to see the email as a recruiter would. Nothing went to anyone else.`, 'ok');
+  } catch (error) {
+    setStatus(error.message || 'The test could not be sent.', 'error');
   } finally {
     setBusy(false);
   }
@@ -409,13 +515,24 @@ $('rebuild').addEventListener('click', rebuildDraft);
 $('connect').addEventListener('click', connectGmail);
 $('aiDraft').addEventListener('click', rewriteWithAi);
 $('composer').addEventListener('submit', send);
+$('undoButton').addEventListener('click', () => cancelUndo({ announce: true }));
+$('sendTest').addEventListener('click', sendTest);
+// Ctrl+Enter (Cmd+Enter on a Mac) in the subject or the message sends, like in Gmail.
+for (const id of ['subject', 'body', 'to']) {
+  $(id).addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      $('composer').requestSubmit();
+    }
+  });
+}
 
 $('subject').addEventListener('input', markEdited);
 $('body').addEventListener('input', () => {
   markEdited();
   fitMessageBox();
 });
-new ResizeObserver(fitMessageBox).observe(document.body);
+onWidthChange(fitMessageBox);
 $('to').addEventListener('input', resetSendConfirmation);
 
 for (const id of ['role', 'company']) {
@@ -475,7 +592,7 @@ chrome.runtime.onMessage.addListener((message) => {
 chrome.storage.onChanged.addListener(async (changes, area) => {
   if (area !== 'local') return;
   await refreshSettings();
-  if (state.post && !state.edited && !$('composer').hidden) rebuildDraft();
+  if (state.post && !state.edited && !state.undo && !$('composer').hidden) rebuildDraft();
 });
 
 await refreshSettings({ resetTick: true });
